@@ -1,0 +1,9 @@
+# Travel Wrapped Maker — hosting security headers
+# Cloudflare Pages / Netlify: place this file next to index.html.
+# (GitHub Pages ignores _headers; meta tags in the page cover CSP/referrer there.)
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  X-Frame-Options: SAMEORIGIN
