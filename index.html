@@ -25,9 +25,8 @@
 <meta property="og:image" content="https://kaitlynwang7167.github.io/travel-wrapped-maker/assets/og-image.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<!-- DEPLOY: swap kaitlynwang7167 for the real GitHub username. The single
-     SITE_URL constant at the top of the main script drives these tags at
-     runtime too, so that one line is the only edit needed after deploy. -->
+<!-- The single SITE_URL constant at the top of the main script drives
+     these tags at runtime too. -->
 <link rel="canonical" href="https://kaitlynwang7167.github.io/travel-wrapped-maker/" />
 <meta property="og:url" content="https://kaitlynwang7167.github.io/travel-wrapped-maker/" />
 <script type="application/ld+json" id="jsonLd">
@@ -112,7 +111,6 @@
           <span class="speed-label">Map</span>
           <button class="speed-pill" id="mapFlatBtn" aria-pressed="true">🗺 Flat</button>
           <button class="speed-pill" id="mapGlobeBtn" aria-pressed="false">🌐 3D globe</button>
-          <button class="speed-pill" id="terminatorBtn" aria-pressed="true" title="Shade the night side of Earth for each leg's date">🌙 Day/night</button>
         </div>
         <div class="export-opts">
           <label class="field">Export size
@@ -434,7 +432,7 @@
 
       <div class="panel" id="devPanel">
         <h2>For developers<span class="dot">.</span></h2>
-        <p class="sub">Vanilla JS + Canvas, no build step, zero external JS. Real coastline data (Natural Earth 110m) on flat + orthographic globe projections, great-circle arcs, day/night terminator, hand-rolled EXIF/GIF/QR/beat-detection/SFX synthesis, JSDoc types, and a self-test suite you can run right here.</p>
+        <p class="sub">Vanilla JS + Canvas, no build step, zero external JS. Real coastline data (Natural Earth 110m) on flat + orthographic globe projections, great-circle arcs, hand-rolled EXIF/GIF/QR/beat-detection/SFX synthesis, JSDoc types, and a self-test suite you can run right here.</p>
         <div class="route-actions">
           <button class="btn peach" id="runTestsBtn">▶ Run self-tests</button>
           <button class="btn ghost" id="downloadTestsBtn">⬇ Tests + CI workflow</button>
