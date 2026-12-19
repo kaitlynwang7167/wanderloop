@@ -700,13 +700,10 @@ function drawRoute(seg,p,cam){
       ctx.beginPath(); traceArc(stops[i],stops[i+1],cam,1);
       ctx.strokeStyle="rgba("+ROUTE_RGB+",0.30)"; ctx.lineWidth=2.4; ctx.setLineDash([1,7]); ctx.lineCap="round"; ctx.stroke(); ctx.setLineDash([]);
     } else if(current){
-      ctx.beginPath(); traceArc(stops[i],stops[i+1],cam,1);
-      ctx.strokeStyle="rgba("+ROUTE_RGB+",0.16)"; ctx.lineWidth=2.4; ctx.setLineDash([1,7]); ctx.lineCap="round"; ctx.stroke(); ctx.setLineDash([]);
+      /* Single clean line only: no dotted underlay, white halo, or glow
+         shadow — those stacked strokes read as a double line. */
       ctx.beginPath(); traceArc(stops[i],stops[i+1],cam,p);
-      ctx.strokeStyle="rgba(255,255,255,0.9)"; ctx.lineWidth=6.4; ctx.lineCap="round"; ctx.stroke();
-      ctx.beginPath(); traceArc(stops[i],stops[i+1],cam,p);
-      ctx.strokeStyle=PEACHD; ctx.lineWidth=3.8; ctx.lineCap="round";
-      ctx.shadowColor=PEACH; ctx.shadowBlur=10; ctx.stroke(); ctx.shadowBlur=0;
+      ctx.strokeStyle=PEACHD; ctx.lineWidth=3.8; ctx.lineCap="round"; ctx.stroke();
       var head=arcHeadAt(stops[i],stops[i+1],cam,p);
       var vFade=easeInOut(clamp(p*seg.dur/0.18,0,1))*easeInOut(clamp((1-p)*seg.dur/0.22,0,1));
       if(head.visible!==false) drawVehicle(head, stops[i].mode, vFade);
