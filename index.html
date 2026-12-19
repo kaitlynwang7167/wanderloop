@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<meta name="theme-color" content="#D9EEFB" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Travel Wrapped" />
+<link rel="apple-touch-icon" sizes="192x192" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAF5klEQVR4nO3du3UbZxCG4Z86KkE1sAgyYQkI3YWZqAolchcKUQITsgezBh43oECO4LNa7wJ7mZl/Zr/3yURTEA4w7953fff3Pz9/NUDUp95vAOiJACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACDtc+83AG0Pj6fJn7+9nkP+/Tsej44e5gZ/zDsENoEQbunwr/3dLVgDINR4oD9+/DX5e1/++PO3P3utCVgDIMzS4Z/6b15rAgJAiDXDP/c7HhEQAMItGf4tv7sFAcDdcMm9ZaCHf8d6LUAAMPfweHI/emOFAGDqMvhRJ7L24kwwTAyX+FWGvzUCSO/+/DL58/fTU+j7uKbK5s4UAkjg/vxiMtDDWCICqTz4F+wDdHR/fvlvaOeW9Htf2/p1L9ZcxDb82fgM7xLDv2O9eUUAHcwNptewWr6uxRGeNRFsCWYNrgUKdm0Y9262eO8v3Br8W0vntWeDI64HIoAOpgbVepv98m9YvK7lpcvZLoYjgE6sdny938OazZ2lQ7p2E8rzsCoBiLp1xMh7SLPcEEMADjIs3a+5ta+wZSd366ByS+QBjQcsYwxTEXz59n3z61U6+ztEAIYidm4tDd+v4vC3xplgM17H8D29n54OcTZ3D06EGVhz/D3TpcJZ3kdPbAIZWXMdTu8rJy0Hv/LmT2sEYGrN0Z+pIYwYJuulPgFgl6jDgF6bOwSA3a4Np8WAMfzzCCCJJUPqdbZ1KwIQ432G1/K6G4Z/GQJYKOpuq72XIUQd2vz4+pz6JN9SBLBAjzO82Y/RE4CInpc3ZI3g4+vzb3+uHAJngq+Y2uaP/LKPsp2dGQHcEP2khbHsEVRe+rdGALMyXdKcKYK313N7Pz2VH/wLApiR7QvOFMFFts9oCwK44vIFZ/mi317PKUOojKNARfU4QnTE+FgDFHXEYeyBAIrKeo6gtVp3xxEAFlm6xvF61qkXAigo69J/PPQVIiCAA7M6arT0NaaOlmWPQDqA7F/OlKX3DQyHNvLw6dSlI5k/Z+kAWvN/jn60a4MeFcIwguyfq+x5gEyXOiy19/Hka19vy2sOVfiMJdcA2ZdKa21dskefS8j4ucsF0PsS5628nh7huVlU4XOWC6C1/pc4W7Ec3KkQLF4/2/VUY1L7ABW2SaeMl/5RD9BSuNxCcg1QWdRQKgx/a0IBHGHprzKUkWQej17p2PQYg+9Hah+gGpXt8J4IANJk9gGAKQSA7nruk7EJhC6y/A8FWQOgiyz3DhAApB0ugGrH+JVlWAscLoDWjneTiwr2AXaqermDst5n6A8TAEv7usYLqsjv8hABVL3JBfOiIjhEAK0d5yYXVb0WYOUDYNPnOHrcPVY+gDGW/rVFf3+lA2Dpj71KB8COL/YqHUBr+Z86gNy4GhTSyq8BgD0IANIIANIIANIIANIIANIIANJKBMAlD/BS5tmgXO4MD+nXACz94Sl9AGMs/WEpdQAs/eEtbQDc54sIaQNojR1f+EsZAJs+iJIygDGW/vCSLgCW/oiULgB2fBEpXQCtcZ8v4nBPMKSlXAMAUQgA0ggA0ggA0ggA0ggA0ggA0sJuiXx4PE3+/O31HPUWgP9xPxE2N/hjhIAeXDeBlg7/2t8FrLgFsGWgiQDRXALYM8hEgEjmAVgMMBEgCodBIc00AMslN2sBRGANAGkEAGkEAGkEAGkEAGmmAVhez8O1QYjAGgDSzAOwWHKz9EcUlzXAngFm+BHJbRNoyyAz/Ijmug+wZqAZfvQQ9mhEbolERjwbFNI4DAppBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABp/wJV9IWzIsvftgAAAABJRU5ErkJggg==" />
+<link rel="icon" type="image/png" sizes="192x192" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAF5klEQVR4nO3du3UbZxCG4Z86KkE1sAgyYQkI3YWZqAolchcKUQITsgezBh43oECO4LNa7wJ7mZl/Zr/3yURTEA4w7953fff3Pz9/NUDUp95vAOiJACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACDtc+83AG0Pj6fJn7+9nkP+/Tsej44e5gZ/zDsENoEQbunwr/3dLVgDINR4oD9+/DX5e1/++PO3P3utCVgDIMzS4Z/6b15rAgJAiDXDP/c7HhEQAMItGf4tv7sFAcDdcMm9ZaCHf8d6LUAAMPfweHI/emOFAGDqMvhRJ7L24kwwTAyX+FWGvzUCSO/+/DL58/fTU+j7uKbK5s4UAkjg/vxiMtDDWCICqTz4F+wDdHR/fvlvaOeW9Htf2/p1L9ZcxDb82fgM7xLDv2O9eUUAHcwNptewWr6uxRGeNRFsCWYNrgUKdm0Y9262eO8v3Br8W0vntWeDI64HIoAOpgbVepv98m9YvK7lpcvZLoYjgE6sdny938OazZ2lQ7p2E8rzsCoBiLp1xMh7SLPcEEMADjIs3a+5ta+wZSd366ByS+QBjQcsYwxTEXz59n3z61U6+ztEAIYidm4tDd+v4vC3xplgM17H8D29n54OcTZ3D06EGVhz/D3TpcJZ3kdPbAIZWXMdTu8rJy0Hv/LmT2sEYGrN0Z+pIYwYJuulPgFgl6jDgF6bOwSA3a4Np8WAMfzzCCCJJUPqdbZ1KwIQ432G1/K6G4Z/GQJYKOpuq72XIUQd2vz4+pz6JN9SBLBAjzO82Y/RE4CInpc3ZI3g4+vzb3+uHAJngq+Y2uaP/LKPsp2dGQHcEP2khbHsEVRe+rdGALMyXdKcKYK313N7Pz2VH/wLApiR7QvOFMFFts9oCwK44vIFZ/mi317PKUOojKNARfU4QnTE+FgDFHXEYeyBAIrKeo6gtVp3xxEAFlm6xvF61qkXAigo69J/PPQVIiCAA7M6arT0NaaOlmWPQDqA7F/OlKX3DQyHNvLw6dSlI5k/Z+kAWvN/jn60a4MeFcIwguyfq+x5gEyXOiy19/Hka19vy2sOVfiMJdcA2ZdKa21dskefS8j4ucsF0PsS5628nh7huVlU4XOWC6C1/pc4W7Ec3KkQLF4/2/VUY1L7ABW2SaeMl/5RD9BSuNxCcg1QWdRQKgx/a0IBHGHprzKUkWQej17p2PQYg+9Hah+gGpXt8J4IANJk9gGAKQSA7nruk7EJhC6y/A8FWQOgiyz3DhAApB0ugGrH+JVlWAscLoDWjneTiwr2AXaqermDst5n6A8TAEv7usYLqsjv8hABVL3JBfOiIjhEAK0d5yYXVb0WYOUDYNPnOHrcPVY+gDGW/rVFf3+lA2Dpj71KB8COL/YqHUBr+Z86gNy4GhTSyq8BgD0IANIIANIIANIIANIIANIIANJKBMAlD/BS5tmgXO4MD+nXACz94Sl9AGMs/WEpdQAs/eEtbQDc54sIaQNojR1f+EsZAJs+iJIygDGW/vCSLgCW/oiULgB2fBEpXQCtcZ8v4nBPMKSlXAMAUQgA0ggA0ggA0ggA0ggA0ggA0sJuiXx4PE3+/O31HPUWgP9xPxE2N/hjhIAeXDeBlg7/2t8FrLgFsGWgiQDRXALYM8hEgEjmAVgMMBEgCodBIc00AMslN2sBRGANAGkEAGkEAGkEAGkEAGmmAVhez8O1QYjAGgDSzAOwWHKz9EcUlzXAngFm+BHJbRNoyyAz/Ijmug+wZqAZfvQQ9mhEbolERjwbFNI4DAppBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABp/wJV9IWzIsvftgAAAABJRU5ErkJggg==" />
+<link rel="icon" type="image/png" sizes="512x512" href="data:image/png;base64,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AeiJAACAQNEXAQJAKgEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAE+n/8BHXxDOwyuAAAAABJRU5ErkJggg==" />
+<!-- PWA manifest (inline so this stays a single file). Note: browsers only honour
+     service workers served as a separate same-origin .js file, so full offline
+     install needs the self-hosted sw.js + manifest.json offered in the Stats &
+     app panel below; the inline manifest + icons + theme-color here cover the
+     installability basics everywhere else. -->
+<link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22Travel%20Wrapped%20Maker%22%2C%22short_name%22%3A%22Travel%20Wrapped%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23D9EEFB%22%2C%22theme_color%22%3A%22%23D9EEFB%22%2C%22start_url%22%3A%22.%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22assets%2Ficon-192.png%22%2C%22sizes%22%3A%22192x192%22%2C%22type%22%3A%22image%2Fpng%22%2C%22purpose%22%3A%22any%22%7D%2C%7B%22src%22%3A%22assets%2Ficon-512.png%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image%2Fpng%22%2C%22purpose%22%3A%22any%22%7D%5D%7D" />
+<meta name="description" content="Turn your year of travel into a vertical map film: add your stops, drop in a photo for each, preview the gliding camera, and export a video for TikTok or Reels. Photos are never uploaded." />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Travel Wrapped Maker" />
+<meta property="og:description" content="Add your stops, add a photo to each, and export your year of travel as a little vertical film." />
+<meta property="og:image" content="https://kaitlynwang7167.github.io/travel-wrapped-maker/assets/og-image.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<!-- DEPLOY: swap kaitlynwang7167 for the real GitHub username. The single
+     SITE_URL constant at the top of the main script drives these tags at
+     runtime too, so that one line is the only edit needed after deploy. -->
+<link rel="canonical" href="https://kaitlynwang7167.github.io/travel-wrapped-maker/" />
+<meta property="og:url" content="https://kaitlynwang7167.github.io/travel-wrapped-maker/" />
+<script type="application/ld+json" id="jsonLd">
+{"@context":"https://schema.org","@type":"WebApplication","name":"Travel Wrapped Maker","url":"https://kaitlynwang7167.github.io/travel-wrapped-maker/","image":"https://kaitlynwang7167.github.io/travel-wrapped-maker/assets/og-image.png","applicationCategory":"MultimediaApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Kaitlyn Wang"},"description":"Turn your year of travel into a vertical map film in your browser. Photos are never uploaded."}
+</script>
+<meta name="referrer" content="no-referrer" />
+<!-- Security: strict CSP. Inline script/style are required by the single-file
+     design; everything else is locked down. connect-src allows https: so the
+     optional user-configured accounts/gallery backend + metrics worker work.
+     Headers that cannot be set from a meta tag (HSTS, X-Content-Type-Options,
+     frame-ancestors) are in the downloadable _headers file (Security panel). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https:; manifest-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+<meta http-equiv="X-Content-Type-Options" content="nosniff" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://kaitlynwang7167.github.io/travel-wrapped-maker/assets/og-image.png" />
+<meta name="twitter:title" content="Travel Wrapped Maker" />
+<meta name="twitter:description" content="Your year of travel, as a little film — made entirely in your browser." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23D9EEFB'/%3E%3Cpath d='M10 46c12-16 26-24 44-26' fill='none' stroke='%23FF9EBB' stroke-width='5' stroke-linecap='round' stroke-dasharray='1 8'/%3E%3Ccircle cx='12' cy='45' r='5' fill='%2313294B'/%3E%3Cpath d='M44 12l10 6-11 3-3 8-4-1 1-8-7-2 2-4 7 3z' fill='%2313294B'/%3E%3C/svg%3E" />
+<title>Travel Wrapped Maker — your year of travel as a little film</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to the maker</a>
+<div class="wrap" id="main">
+  <header class="hero">
+    <span class="pill">✈ Travel <b>Wrapped</b> Maker</span>
+    <h1>Your year of travel,<br>as a <span class="accent">little film.</span></h1>
+    <p>Add the places you went, drop in a photo for each stop, and watch the camera glide across the map — then export it as a vertical video for TikTok or Reels.</p>
+    <div class="steps">
+      <span><b>1</b>Add your stops</span>
+      <span><b>2</b>Add a photo to each</span>
+      <span><b>3</b>Preview &amp; export</span>
+    </div>
+    <div class="hero-actions">
+      <button class="btn peach" id="startMineBtn">Start with my route →</button>
+      <button class="btn ghost" id="watchDemoBtn">▶ Watch the demo</button>
+      <button class="btn ghost" id="helpBtn" aria-label="Restart the guided tour">? Tour</button>
+      <a class="btn ghost" id="feedbackHeroBtn" href="https://github.com/kaitlynwang7167/travel-wrapped-maker/issues/new" target="_blank" rel="noopener">💬 Feedback</a>
+    </div>
+    <div class="examples" id="examplesRow" aria-label="Animated example routes — tap one to load it"></div>
+    <p class="credit">Made by <b>Kaitlyn Wang</b> · <a href="https://github.com/kaitlynwang7167/travel-wrapped-maker" id="githubLink" target="_blank" rel="noopener">GitHub</a> · free, in-browser, photos never uploaded</p>
+    <div class="error-banner" id="errorBanner" role="alert"><button id="errorDismiss" aria-label="Dismiss error">✕</button><span></span></div>
+  </header>
+
+  <div class="studio">
+    <!-- ============ PREVIEW ============ -->
+    <section class="preview-col" aria-label="Video preview">
+      <div class="phone" id="phoneWrap">
+        <canvas id="stage" width="540" height="960" aria-label="Animated travel map preview"></canvas>
+        <span class="rec-badge" id="recBadge"><i></i>REC</span>
+      </div>
+      <div class="transport" id="transportWrap">
+        <div class="row">
+          <button class="btn icon" id="playBtn" aria-label="Play or pause">❚❚</button>
+          <button class="btn ghost icon" id="restartBtn" aria-label="Restart">↺</button>
+          <button class="btn ghost icon" id="prevStopBtn" aria-label="Previous stop" title="Previous stop ( [ )">⏮</button>
+          <button class="btn ghost icon" id="nextStopBtn" aria-label="Next stop" title="Next stop ( ] )">⏭</button>
+          <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Scrub through the animation">
+          <span class="time" id="timeLabel">0:00 / 0:00</span>
+        </div>
+        <div class="speed-pills" role="group" aria-label="Preview speed">
+          <span class="speed-label">Preview speed</span>
+          <button class="speed-pill" data-preview-speed="0.5" aria-pressed="false">0.5×</button>
+          <button class="speed-pill" data-preview-speed="1" aria-pressed="false">1×</button>
+          <button class="speed-pill" data-preview-speed="1.5" aria-pressed="false">1.5×</button>
+          <button class="speed-pill" data-preview-speed="2" aria-pressed="true">2×</button>
+          <button class="speed-pill" data-preview-speed="3" aria-pressed="false">3×</button>
+          <button class="speed-pill" data-preview-speed="4" aria-pressed="false">4×</button>
+          <button class="speed-pill" id="loopBtn" aria-pressed="false" title="Loop the preview" style="margin-left:auto">↻ Loop</button>
+        </div>
+        <div class="speed-pills" role="group" aria-label="Fit download to a target length">
+          <span class="speed-label">Fit download to</span>
+          <button class="speed-pill" data-fit-seconds="15" aria-pressed="false">~15s</button>
+          <button class="speed-pill" data-fit-seconds="30" aria-pressed="false">~30s</button>
+          <button class="speed-pill" data-fit-seconds="45" aria-pressed="false">~45s</button>
+          <button class="speed-pill" data-fit-seconds="60" aria-pressed="false">~60s</button>
+        </div>
+        <div class="speed-pills" role="group" aria-label="Map style">
+          <span class="speed-label">Map</span>
+          <button class="speed-pill" id="mapFlatBtn" aria-pressed="true">🗺 Flat</button>
+          <button class="speed-pill" id="mapGlobeBtn" aria-pressed="false">🌐 3D globe</button>
+          <button class="speed-pill" id="terminatorBtn" aria-pressed="true" title="Shade the night side of Earth for each leg's date">🌙 Day/night</button>
+        </div>
+        <div class="export-opts">
+          <label class="field">Export size
+            <select id="qualitySelect" aria-label="Export resolution">
+              <option value="1">540 × 960</option>
+              <option value="1.3333" selected>720 × 1280 ★</option>
+              <option value="2">1080 × 1920 · HD</option>
+              <option value="4">2160 × 3840 · 4K</option>
+            </select>
+          </label>
+          <label class="field">Aspect
+            <select id="aspectSelect" aria-label="Video aspect ratio">
+              <option value="9:16" selected>9:16 · TikTok/Reels</option>
+              <option value="1:1">1:1 · Square feed</option>
+              <option value="16:9">16:9 · YouTube</option>
+            </select>
+          </label>
+          <label class="field">Format
+            <select id="formatSelect" aria-label="Export format">
+              <option value="video" selected>Video (MP4/WebM)</option>
+              <option value="gif">GIF (no sound)</option>
+            </select>
+          </label>
+          <label class="field">Download speed
+            <select id="exportSpeedSelect" aria-label="Download speed">
+              <option value="1">1×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2" selected>2×</option>
+              <option value="3">3×</option>
+              <option value="4">4×</option>
+            </select>
+          </label>
+          <button class="btn ghost" id="cancelExportBtn" style="display:none;align-self:flex-end">Cancel</button>
+        </div>
+        <div class="export-support" id="exportSupport" role="status"></div>
+        <div class="watermark-row">
+          <button class="toggle" id="watermarkToggle" aria-pressed="false" title="Adds a small “Made with Travel Wrapped Maker” footer to the video, GIF and poster">Made with… watermark</button>
+          <p class="hint">Off by default. Turn it on to credit the maker on exports.</p>
+        </div>
+        <p class="export-estimate" id="exportEstimate"></p>
+        <div class="progress" id="exportProgress" role="progressbar" aria-label="Export progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+        <div class="export-row">
+          <button class="btn peach" id="exportBtn">⬇ Export video</button>
+          <button class="btn ghost" id="posterBtn">Save poster frame</button>
+        </div>
+        <div class="export-row">
+          <button class="btn ghost" id="queueAddBtn">＋ Add current settings to export queue</button>
+          <button class="btn ghost" id="queueRunBtn" disabled>▶ Run queue</button>
+        </div>
+        <div id="queueList" aria-live="polite"></div>
+        <div id="downloadSlot"></div>
+        <p class="export-note" id="exportNote">★ is the recommended export size. Preview speed and download speed are separate — preview as fast as you like, then pick the speed your downloaded video plays at. Export records in real time at the download speed, so a 4× download also renders in a quarter of the time — or use “Fit download to” above and we will pick the speed closest to your target length. It saves as MP4 where your browser supports it (Safari, newer Chrome), otherwise WebM. The 4K option (2160 × 3840) makes a much larger file and can drop frames on phones, so 1080 × 1920 is the safer pick there. Tip: add a trending sound when you post it — or add your own music below and it will be baked into the video export (GIFs are silent). Aspect applies to the video and the poster frame.</p>
+      </div>
+    </section>
+
+    <!-- ============ EDITOR ============ -->
+    <section class="editor-col" aria-label="Editor">
+      <div class="panel">
+        <h2>Your wrapped<span class="dot">.</span></h2>
+        <p class="sub">This is the title card that opens and closes your video.</p>
+        <div class="grid3">
+          <label class="field">Year
+            <input id="yearInput" type="text" inputmode="numeric" maxlength="4" value="2026">
+          </label>
+          <label class="field">Title
+            <input id="titleInput" type="text" maxlength="26" value="TRAVEL WRAPPED">
+          </label>
+          <label class="field">Your name / handle
+            <input id="nameInput" type="text" maxlength="30" placeholder="@yourhandle">
+          </label>
+        </div>
+        <div class="stats" style="margin-top:14px">
+          <div class="stat"><b id="statLegs">0</b><span>Legs</span></div>
+          <div class="stat"><b id="statPlaces">0</b><span>Places</span></div>
+          <div class="stat"><b id="statCountries">0</b><span>Countries</span></div>
+          <div class="stat"><b id="statMiles">0</b><span id="statMilesLabel">Miles</span></div>
+        </div>
+        <p class="duration-line" id="durationLine"></p>
+        <label class="field" style="margin-top:14px">Map theme</label>
+        <div class="swatches" id="themeSwatches" role="group" aria-label="Map theme"></div>
+        <div class="toggles" role="group" aria-label="Video options">
+          <button class="toggle" id="toggleCard" aria-pressed="true">Bottom card</button>
+          <button class="toggle" id="toggleLabels" aria-pressed="true">Place labels</button>
+          <button class="toggle" id="toggleDates" aria-pressed="false">Show dates</button>
+          <button class="toggle" id="toggleUnits" aria-pressed="false">Kilometres</button>
+          <button class="toggle" id="toggleCalm" aria-pressed="false">Calm motion</button>
+        </div>
+        <label class="field" style="margin-top:16px">Template — one click sets title, theme &amp; style</label>
+        <div class="chips" id="templateChips" role="group" aria-label="Templates"></div>
+        <div class="grid2" style="margin-top:14px">
+          <label class="field">Title font
+            <select id="fontSelect" aria-label="Title font">
+              <option value="montserrat">Montserrat (default)</option>
+              <option value="serif">Georgia serif</option>
+              <option value="hand">Caveat handwriting</option>
+              <option value="mono">Courier mono</option>
+              <option value="rounded">Trebuchet rounded</option>
+            </select>
+          </label>
+          <label class="field">Reset custom colours
+            <button class="btn ghost" id="styleResetBtn" style="width:100%">↺ Use theme colours</button>
+          </label>
+        </div>
+        <div class="color-row">
+          <label class="field">Text colour<input type="color" id="textColorInput" value="#13294B" aria-label="Custom text colour"></label>
+          <label class="field">Accent<input type="color" id="accentColorInput" value="#FF9EBB" aria-label="Custom accent colour"></label>
+          <label class="field">Map background<input type="color" id="bgColorInput" value="#D9EEFB" aria-label="Custom map background colour"></label>
+        </div>
+        <p class="hint">Custom colours override the theme in the film (and accent in the editor). Colour-blind-safe themes are in the theme row above: CB blue-orange, CB teal-vermillion and CB purple-yellow avoid red/green-only distinctions.</p>
+      </div>
+
+      <div class="panel">
+        <h2>Add a stop<span class="dot">.</span></h2>
+        <p class="sub">Start typing a city or airport code (try <b>JFK</b>, <b>CDG</b>, <b>NRT</b>) — we know 190+ places. Stops play in the order listed; drag them or use ↑ ↓ to reorder.</p>
+        <div class="add-row">
+          <div class="suggest-wrap">
+            <input id="cityInput" placeholder="e.g. Paris, Tokyo, Cusco, JFK…" autocomplete="off" aria-label="City name or airport code" role="combobox" aria-expanded="false" aria-controls="citySuggest" aria-autocomplete="list">
+            <div class="suggest" id="citySuggest" role="listbox" aria-label="City suggestions"></div>
+          </div>
+          <button class="btn" id="addBtn">+ Add</button>
+        </div>
+        <div class="chips" id="quickChips" aria-label="Popular cities"></div>
+        <details class="manual">
+          <summary>Paste a whole route at once</summary>
+          <textarea class="paste" id="pasteInput" placeholder="NYC → Reykjavík → Paris → Amsterdam → Tokyo" aria-label="Paste a route list"></textarea>
+          <button class="btn ghost" id="pasteBtn" style="margin-top:8px;width:100%">+ Add all of these stops</button>
+          <p class="hint" id="pasteHint">Separate stops with arrows, commas or new lines. City names and airport codes both work.</p>
+        </details>
+        <details class="manual">
+          <summary>City not in the list? Add it by coordinates</summary>
+          <div class="grid3" style="margin-top:8px">
+            <label class="field">Place name<input id="manualName" type="text" placeholder="My hometown"></label>
+            <label class="field">Latitude<input id="manualLat" type="number" step="any" min="-90" max="90" placeholder="40.71"></label>
+            <label class="field">Longitude<input id="manualLng" type="number" step="any" min="-180" max="180" placeholder="-74.01"></label>
+          </div>
+          <button class="btn ghost" id="manualAddBtn" style="margin-top:10px;width:100%">+ Add this place</button>
+          <p class="hint">Tip: search “<i>place name</i> latitude longitude” — or right-click any spot in Google Maps to copy its coordinates.</p>
+        </details>
+      </div>
+
+      <div class="panel">
+        <h2>Import a trip<span class="dot">.</span></h2>
+        <p class="sub">Paste a flight confirmation email (or any text with airport codes, city names and dates), or upload a calendar <b>.ics</b> file — we will pull out the stops for you to confirm. Parsing happens in your browser; nothing is uploaded.</p>
+        <textarea class="paste" id="importText" placeholder="e.g. Fri, Mar 8, 2026 · Flight JFK → CDG · Arrive Paris… then train to Amsterdam on Mar 15" aria-label="Paste a flight confirmation"></textarea>
+        <div class="route-actions" style="margin-top:10px">
+          <button class="btn peach" id="importParseBtn">Parse pasted text</button>
+          <label class="btn ghost" style="cursor:pointer">⬆ Upload .ics calendar<input type="file" id="icsInput" accept=".ics,text/calendar" style="display:none"></label>
+        </div>
+        <div class="import-preview" id="importPreview" aria-live="polite"></div>
+        <p class="hint">Works best with airport codes (JFK, CDG, NRT), city names we know, and dates like “Mar 8, 2026”, “2026-03-08” or “03/08/2026”. Train / bus / ferry words set the transport for that leg.</p>
+      </div>
+
+      <div class="panel">
+        <h2>Your route<span class="dot">.</span></h2>
+        <p class="sub">Set the date (shown only if “Show dates” is on above) and how you travelled <i>to the next stop</i>, and add a photo — it pops up as a polaroid when the camera lands. Photos stay in your browser and are never uploaded.</p>
+        <div id="stopList"></div>
+        <div class="route-actions">
+          <button class="btn ghost" id="undoBtn" disabled>↩ Undo</button>
+          <button class="btn ghost" id="sortBtn">Sort by date</button>
+          <button class="btn ghost" id="demoBtn">↺ Load demo route</button>
+          <button class="btn ghost" id="clearBtn">Clear all</button>
+          <button class="btn ghost" id="saveRouteBtn">⬇ Save route file</button>
+          <label class="btn ghost" style="cursor:pointer">⬆ Load route file<input type="file" id="loadRouteInput" accept="application/json,.json" style="display:none"></label>
+        </div>
+        <p class="hint">A route file saves your stops, dates and settings (not photos) so you can rebuild or tweak your wrapped later.</p>
+      </div>
+      <div class="panel" id="exifPanel">
+        <h2>Photos → route<span class="dot">.</span></h2>
+        <p class="sub">Drop in a batch of trip photos and we will read each photo's location + date (EXIF GPS, parsed entirely in your browser — nothing is uploaded), cluster them into stops, and smart-pick the best shot for each. You confirm the proposed route before anything changes.</p>
+        <div class="route-actions">
+          <label class="btn peach" style="cursor:pointer">📍 Build route from photos<input type="file" id="exifInput" accept="image/jpeg,image/*" multiple style="display:none"></label>
+          <label class="btn ghost" style="cursor:pointer">✦ Smart-pick photos for my stops<input type="file" id="smartPickInput" accept="image/*" multiple style="display:none"></label>
+        </div>
+        <p class="hint" id="exifStatus">Works best with original phone photos (screenshots and many social-media downloads have location stripped). Photos without GPS are counted and skipped, never guessed. Smart pick scores sharpness, brightness and faces on-device — a helpful heuristic, not magic; you can override every choice.</p>
+        <div class="import-preview" id="exifPreview" aria-live="polite"></div>
+        <div id="smartPickPreview" aria-live="polite"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Music &amp; sound<span class="dot">.</span></h2>
+        <p class="sub">Add a song from your device — it plays with the preview and is mixed into the exported video. The file never leaves your browser. Beat sync is approximate: we detect energy onsets in the track and nudge each photo pop toward a nearby beat.</p>
+        <div class="music-row">
+          <label class="btn ghost" style="cursor:pointer">🎵 Add music file<input type="file" id="musicInput" accept="audio/*" style="display:none"></label>
+          <button class="btn ghost" id="musicRemoveBtn" style="display:none">Remove</button>
+          <button class="toggle" id="musicMuteBtn" aria-pressed="false">Mute</button>
+          <button class="toggle" id="beatSyncBtn" aria-pressed="true">Beat sync</button>
+        </div>
+        <p class="hint" id="musicStatus">No music yet — exports carry sound effects only (or silence if SFX are off), ready for a trending sound.</p>
+        <div class="grid2" style="margin-top:10px">
+          <label class="field">Volume<input type="range" class="vol" id="musicVolume" min="0" max="100" value="85" aria-label="Music volume"></label>
+          <label class="field">Start song at (seconds)<input type="number" id="musicOffset" min="0" step="1" value="0" aria-label="Music start offset in seconds"></label>
+        </div>
+        <div class="music-row" style="margin-top:12px">
+          <button class="toggle" id="sfxBtn" aria-pressed="true">🔊 Sound effects</button>
+          <label class="field" style="flex:1;min-width:130px">SFX volume<input type="range" class="vol" id="sfxVolume" min="0" max="100" value="50" aria-label="Sound effects volume"></label>
+        </div>
+        <p class="hint">Whooshes on departures and a soft pop as each photo lands — synthesized live with Web Audio (no audio files), and mixed into video exports alongside your music. Browsers require a tap/click before any sound can start.</p>
+        <div class="route-actions" style="margin-top:10px">
+          <button class="btn ghost" id="musicTestBtn">🧪 Test music sync (synthetic click track)</button>
+        </div>
+        <p class="hint" id="musicTestStatus">Generates a 120 BPM click track, loads it through the real music pipeline, and reports detected beats, pop-nudge offsets and whether the export stream carries an audio track. It replaces any music currently loaded.</p>
+        <audio id="musicAudio" preload="auto" style="display:none"></audio>
+      </div>
+
+      <div class="panel">
+        <h2>Share &amp; caption<span class="dot">.</span></h2>
+        <p class="sub">A share link carries your stops, dates, transport, theme, aspect and settings in the URL itself — photos stay on your device, so friends add their own. Your work also autosaves in this browser (route + settings, not photos) and comes back after a refresh.</p>
+        <div class="link-row">
+          <input id="shareLinkInput" readonly placeholder="Your share link will appear here" aria-label="Share link">
+          <button class="btn peach" id="copyShareBtn">Copy share link</button>
+        </div>
+        <p class="hint" id="autosaveStatus">Autosave is on for this browser.</p>
+        <div class="route-actions" style="margin-top:10px">
+          <button class="btn ghost" id="qrBtn">▦ QR code for share link</button>
+          <button class="btn ghost" id="challengeBtn">🏆 Challenge card</button>
+        </div>
+        <div class="qr-wrap" id="qrWrap">
+          <canvas id="qrCanvas" width="290" height="290" aria-label="QR code for your share link"></canvas>
+          <div class="route-actions" style="margin-top:10px">
+            <button class="btn peach" id="qrDownloadBtn">⬇ Download QR PNG</button>
+          </div>
+          <p class="hint" id="qrStatus"></p>
+        </div>
+        <label class="field" style="margin-top:14px">Embed on your site / blog</label>
+        <textarea class="snippet" id="embedSnippet" readonly aria-label="Embed HTML snippet" placeholder="Your embed snippet will appear here"></textarea>
+        <div class="route-actions" style="margin-top:10px">
+          <button class="btn ghost" id="embedBtn">Generate embed snippet</button>
+          <button class="btn ghost" id="embedCopyBtn">Copy snippet</button>
+        </div>
+        <p class="hint">The embed loads this page in minimal-chrome mode (<b>?embed=1</b>) with your route in the link. Challenge card = a shareable image with your stats and a “beat my miles” caption (copied for you).</p>
+        <label class="field" style="margin-top:14px">Caption for TikTok / Reels</label>
+        <textarea class="caption" id="captionText" aria-label="Generated caption"></textarea>
+        <div class="route-actions" style="margin-top:10px">
+          <button class="btn peach" id="copyCaptionBtn">Copy caption</button>
+          <button class="btn ghost" id="regenCaptionBtn">↺ Regenerate</button>
+          <button class="btn ghost" id="clearAutosaveBtn">Clear autosave</button>
+        </div>
+        <label class="field" style="margin-top:16px">Undo history — tap a step to jump back</label>
+        <div class="history-list" id="historyList"></div>
+      </div>
+
+      <div class="panel" id="libraryPanel">
+        <h2>Saved trips<span class="dot">.</span></h2>
+        <p class="sub">Local profiles + a trip library, saved in this browser by default. Export the library file to move it between devices — or configure the optional cloud backend below to sync trips across devices.</p>
+        <div class="grid2">
+          <label class="field">Profile<select id="profileSelect" aria-label="Active profile"></select></label>
+          <label class="field">New profile name<input id="newProfileName" type="text" placeholder="e.g. Kaitlyn" maxlength="30"></label>
+        </div>
+        <div class="route-actions" style="margin-top:10px">
+          <button class="btn ghost" id="addProfileBtn">+ Add profile</button>
+        </div>
+        <label class="field" style="margin-top:14px">Trip name<input id="tripNameInput" type="text" placeholder="e.g. Europe 2026" maxlength="60"></label>
+        <div class="route-actions" style="margin-top:10px">
+          <button class="btn peach" id="saveTripBtn">Save current trip</button>
+          <button class="btn ghost" id="exportLibraryBtn">⬇ Export library</button>
+          <label class="btn ghost" style="cursor:pointer">⬆ Import library<input type="file" id="importLibraryInput" accept="application/json,.json" style="display:none"></label>
+        </div>
+        <div id="tripLibrary" aria-live="polite"></div>
+      </div>
+
+      <div class="panel" id="galleryPanel">
+        <h2>Gallery<span class="dot">.</span></h2>
+        <p class="sub">Curated example wrapped routes — tap one to load it and make it yours. To submit your own, copy a submission pack (share link + caption) and send it to the maker, or use the public-gallery submission below once the optional backend is configured.</p>
+        <div class="gallery-grid" id="galleryGrid"></div>
+        <div class="route-actions" style="margin-top:12px">
+          <button class="btn peach" id="submitGalleryBtn">Copy submission pack</button>
+        </div>
+        <p class="hint">Submission pack = your share link (route + settings, no photos) plus your caption. Featured picks are added by hand.</p>
+        <div class="route-actions" style="margin-top:10px">
+          <button class="btn ghost" id="gallerySubmitBtn">Submit to public gallery</button>
+          <button class="btn ghost" id="galleryRefreshBtn">↻ Load public gallery</button>
+        </div>
+        <p class="hint" id="galleryStatus">Public submissions go to your accounts backend (below) and stay <b>pending</b> until you approve them in the worker — nothing is auto-published. Without a backend configured, submissions are kept as a local pack only.</p>
+        <div class="gallery-grid" id="publicGalleryGrid"></div>
+      </div>
+
+      <div class="panel" id="cloudPanel">
+        <h2>Cloud account<span class="dot">.</span></h2>
+        <p class="sub">Optional accounts + synced trips via <b>your own</b> Cloudflare Worker (free tier). This page is static, so cloud only works after you deploy the downloadable backend below and paste its URL — until then everything stays in local mode and nothing is faked. Passwords are hashed server-side (PBKDF2), sessions are JWTs; see the worker code.</p>
+        <label class="field">Backend URL (your deployed worker)
+          <input id="backendUrlInput" type="url" placeholder="https://travel-wrapped-accounts.you.workers.dev" aria-label="Backend URL">
+        </label>
+        <div class="grid2" style="margin-top:10px">
+          <label class="field">Email<input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
+          <label class="field">Password<input id="authPassword" type="password" autocomplete="current-password" placeholder="8+ characters"></label>
+        </div>
+        <div class="route-actions" style="margin-top:10px">
+          <button class="btn peach" id="authLoginBtn">Sign in</button>
+          <button class="btn ghost" id="authRegisterBtn">Create account</button>
+          <button class="btn ghost" id="authMagicBtn">Email me a sign-in link</button>
+          <button class="btn ghost" id="authLogoutBtn" style="display:none">Sign out</button>
+        </div>
+        <div class="route-actions" style="margin-top:10px">
+          <button class="btn ghost" id="cloudSyncBtn">☁ Sync my trips</button>
+          <button class="btn ghost" id="downloadWorkerBtn">⬇ accounts-worker.js (backend + D1 schema)</button>
+        </div>
+        <p class="hint" id="cloudStatus">Local mode — trips are saved in this browser only. Deploy the worker (instructions are at the top of the file), paste its URL above, then sign in to sync.</p>
+      </div>
+
+      <div class="panel" id="securityPanel">
+        <h2>Security &amp; privacy<span class="dot">.</span></h2>
+        <p class="sub">What protects you and your visitors — and the honest limits of a static page.</p>
+        <ul class="sec-list">
+          <li><b>Photos, music &amp; EXIF never leave your device.</b> Parsing, beat detection and rendering are all in-browser; exported videos are re-encoded from canvas, so photo metadata (GPS EXIF) is stripped. Photos are re-encoded on import for the same reason.</li>
+          <li><b>Strict Content-Security-Policy</b> is set in the page (only Google Fonts + https APIs allowed; no objects, no form posts). HSTS / X-Content-Type-Options / frame rules need hosting headers — download the ready-made <b>_headers</b> file below for Cloudflare Pages/Netlify. Serve over HTTPS only.</li>
+          <li><b>XSS hardening:</b> all user text (titles, handles, captions, imports, gallery, share links) is escaped or set via textContent; share links are schema-validated with size/stop/coordinate caps before use.</li>
+          <li><b>Upload validation:</b> image/audio/calendar/JSON files are type- and size-checked and decoded in-browser; oversized or unreadable files are rejected with a friendly error.</li>
+          <li><b>Anonymous metrics only:</b> event counts (views, routes, exports, shares…) with no cookies, no identifiers, no route/photo data. The accounts backend code includes rate limiting, input validation and a CORS allowlist you must set to your domain.</li>
+          <li><b>Zero external JS dependencies</b> — nothing to supply-chain-attack. The only CDN is Google Fonts CSS; if you self-host, you can pin it with Subresource Integrity or self-host the font files.</li>
+          <li><b>Abuse throttles:</b> share/export actions are client-side throttled; real enforcement lives in the backend worker (per-IP rate limits + pending-approval gallery moderation).</li>
+        </ul>
+        <div class="route-actions" style="margin-top:12px">
+          <button class="btn ghost" id="privacyBtn">Privacy note</button>
+          <button class="btn ghost" id="downloadHeadersBtn">⬇ _headers (hosting security)</button>
+          <button class="btn ghost" id="deleteLocalBtn">🗑 Delete all local data</button>
+        </div>
+        <p class="hint">Delete removes autosave, library, profiles, stats key and backend settings from this browser. It cannot delete anything already synced to your backend — use the worker's account-delete endpoint for that.</p>
+      </div>
+
+      <div class="panel" id="devPanel">
+        <h2>For developers<span class="dot">.</span></h2>
+        <p class="sub">Vanilla JS + Canvas, no build step, zero external JS. Real coastline data (Natural Earth 110m) on flat + orthographic globe projections, great-circle arcs, day/night terminator, hand-rolled EXIF/GIF/QR/beat-detection/SFX synthesis, JSDoc types, and a self-test suite you can run right here.</p>
+        <div class="route-actions">
+          <button class="btn peach" id="runTestsBtn">▶ Run self-tests</button>
+          <button class="btn ghost" id="downloadTestsBtn">⬇ Tests + CI workflow</button>
+          <button class="btn ghost" id="downloadTypesBtn">⬇ tsconfig + types</button>
+        </div>
+        <div class="dev-results" id="devResults" aria-live="polite"></div>
+        <p class="hint"><b>Metrics allowlist:</b> the page now sends 7 newer funnel events — <code>share_clicked</code>, <code>template_used</code>, <code>globe_used</code>, <code>challenge_created</code>, <code>qr_created</code>, <code>embed_copied</code>, <code>gallery_submitted</code>. They are already in the repo copy of the metrics worker, but the <b>live worker needs a redeploy</b> with that allowlist or it will drop them and the dashboard funnel stays at zero for those rows.</p>
+        <p class="hint">Performance: fixed-resolution canvas (no runaway device-pixel-ratio), land-ring viewport culling, rendering pauses when the tab is hidden, heavy panels initialise lazily, and photos are downscaled before use. Lighthouse checklist: serve over HTTPS with gzip/brotli, cache the HTML + icons, keep the font subset, and audit in an incognito window.</p>
+      </div>
+
+      <div class="panel">
+        <h2>Stats &amp; app<span class="dot">.</span></h2>
+        <p class="sub">Owner dashboard for the anonymous usage counter (page views, routes started, exports), plus install/offline options. The dashboard key is only stored in your browser when you enter it.</p>
+        <div class="route-actions">
+          <button class="btn peach" id="openStatsBtn">📊 Open stats dashboard</button>
+          <button class="btn ghost" id="installBtn">Install app</button>
+          <button class="btn ghost" id="pwaFilesBtn">⬇ PWA files (self-host)</button>
+        </div>
+        <p class="hint" id="pwaStatus">Installable basics are in place (manifest, icons, theme colour). Full offline needs a service worker file next to the page — the PWA files button downloads a ready-made <b>sw.js</b> + <b>manifest.json</b> for self-hosting.</p>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    Made by Kaitlyn Wang · for the group chat · add your stops, export, post it, tag your travel buddies ✈<br>
+    Shortcuts: <kbd>Space</kbd> play / pause · <kbd>←</kbd><kbd>→</kbd> scrub · <kbd>R</kbd> restart · <kbd>Ctrl/⌘ Z</kbd> undo · <kbd>[</kbd><kbd>]</kbd> prev / next stop · <kbd>-</kbd><kbd>+</kbd> preview speed<br>
+    Built with vanilla JavaScript + HTML5 Canvas · photos and music never leave your device<br>
+    Share links encode the route in the URL · autosave keeps your route in this browser · import parses confirmations &amp; .ics locally<br>
+    <span class="metrics-note">Made with Travel Wrapped Maker · Metrics are anonymous counts only — no cookies, photos, or route details.</span><br>
+    <a id="feedbackFooterLink" href="https://github.com/kaitlynwang7167/travel-wrapped-maker/issues/new" target="_blank" rel="noopener">💬 Feedback / report a bug on GitHub</a>
+    · <button class="footer-btn" id="copyFeedbackBtn" type="button">Copy feedback template</button>
+  </footer>
+</div>
+<div class="modal-back" id="statsModal" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+  <div class="modal">
+    <h2 id="statsTitle">Stats dashboard<span style="color:var(--peach-deep)">.</span></h2>
+    <p class="sub">Anonymous counts from your Cloudflare counter — totals, the last 30 days, and export sizes. Enter your dashboard key once; it is saved only in this browser, never in the page.</p>
+    <div class="link-row">
+      <input id="statsKeyInput" type="password" placeholder="Dashboard key" autocomplete="off" aria-label="Dashboard key" style="min-width:180px">
+      <button class="btn peach" id="statsFetchBtn">Load stats</button>
+      <button class="btn ghost" id="statsCloseBtn">Close</button>
+    </div>
+    <div class="dash-error" id="statsError"></div>
+    <div id="statsBody" style="display:none">
+      <div class="dash-totals" id="statsTotals"></div>
+      <label class="field">Last 30 days</label>
+      <canvas class="dash-chart" id="statsChart" width="640" height="190" aria-label="Bar chart of events per day"></canvas>
+      <div class="legend" id="statsLegend"></div>
+      <label class="field" style="margin-top:16px">Funnel</label>
+      <div id="statsFunnel"></div>
+      <label class="field" style="margin-top:16px">Exports by size</label>
+      <div id="statsResolutions"></div>
+    </div>
+  </div>
+</div>
+<div class="modal-back" id="privacyModal" role="dialog" aria-modal="true" aria-labelledby="privacyTitle">
+  <div class="modal">
+    <h2 id="privacyTitle">Privacy note<span style="color:var(--peach-deep)">.</span></h2>
+    <div class="sub" style="font-size:13.5px;line-height:1.65">
+      <p><b>Your photos, music and photo locations (EXIF) are processed only in your browser</b> and are never uploaded by this page. Share links contain stops/dates/settings only — never photos.</p>
+      <p><b>Anonymous counts:</b> the maker counts events (page views, routes started, stops/photos added, exports, shares, template/globe use) on their own counter. No cookies, no accounts, no identifiers, no cities or routes are sent, so counts are totals, not people.</p>
+      <p><b>Local storage:</b> autosave, saved trips, tour-seen flag, stats key and backend URL live in this browser's localStorage. “Delete all local data” in Security &amp; privacy removes them.</p>
+      <p><b>Optional cloud:</b> if you configure an accounts backend and sign in, your email and trip routes (not photos) sync to that backend, which the site owner operates. Gallery submissions are pending until approved.</p>
+      <p><b>Third parties:</b> Google Fonts serves the typefaces. Nothing else is loaded.</p>
+    </div>
+    <button class="btn peach" id="privacyCloseBtn">Got it</button>
+  </div>
+</div>
+<div class="tour-card" id="tourCard" role="dialog" aria-labelledby="tourTitle">
+  <h3 id="tourTitle"></h3><p id="tourBody"></p>
+  <div class="row"><span class="dots" id="tourDots"></span>
+  <button class="btn ghost" id="tourSkip">Skip tour</button>
+  <button class="btn peach" id="tourNext">Next →</button></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="text/plain" id="accountsWorkerCode">
+// Travel Wrapped Maker — accounts + trips + gallery backend (Cloudflare Worker + D1)
+// ============================================================================
+// SETUP (one time, ~10 minutes, free tier):
+//   1. Cloudflare dashboard -> Workers & Pages -> Create Worker, paste this file.
+//   2. Storage & Databases -> D1 -> create database "travel-wrapped".
+//      Run the SCHEMA below in its console.
+//   3. Worker -> Settings -> Bindings: add D1 binding named DB -> that database.
+//   4. Worker -> Settings -> Variables: add secrets/vars:
+//        JWT_SECRET     = a long random string (keep secret!)
+//        ALLOWED_ORIGIN = https://your-site.example   (your page's exact origin)
+//        ADMIN_KEY      = another long random string (gallery moderation)
+//        DEV_MODE       = "1" only while testing (magic links return the token
+//                         in the response instead of emailing it — never in prod)
+//   5. Deploy, copy the worker URL into Travel Wrapped Maker -> Cloud account.
+//
+// SCHEMA (run once in D1 console):
+//   CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,pass_hash TEXT,salt TEXT,created_at INTEGER);
+//   CREATE TABLE trips(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT,route_json TEXT NOT NULL,updated_at INTEGER);
+//   CREATE TABLE gallery(id TEXT PRIMARY KEY,user_id TEXT,title TEXT,caption TEXT,share_link TEXT,route_json TEXT,status TEXT DEFAULT 'pending',created_at INTEGER);
+//   CREATE TABLE magic_tokens(token_hash TEXT PRIMARY KEY,email TEXT,expires_at INTEGER);
+//   CREATE TABLE rate_limits(bucket TEXT PRIMARY KEY,count INTEGER,window_start INTEGER);
+//
+// SECURITY NOTES: passwords PBKDF2-SHA256 100k iterations + per-user salt;
+// JWT HS256 sessions (7 days); per-IP rate limits; strict input validation;
+// CORS locked to ALLOWED_ORIGIN; gallery submissions pending until an admin
+// approves with ADMIN_KEY. Magic-link email: wire sendMagicEmail() to your
+// provider (Resend/MailChannels/SES) — until then use DEV_MODE locally only.
+
+const json=(data,status=200,origin)=>new Response(JSON.stringify(data),{status,headers:{
+  "Content-Type":"application/json","Access-Control-Allow-Origin":origin||"",
+  "Access-Control-Allow-Headers":"Content-Type, Authorization, X-Admin-Key",
+  "Access-Control-Allow-Methods":"GET, POST, PUT, DELETE, OPTIONS","Vary":"Origin"}});
+const enc=new TextEncoder();
+const b64url=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const fromB64url=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+async function sha256hex(text){
+  const h=await crypto.subtle.digest("SHA-256",enc.encode(text));
+  return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function hashPassword(password,saltB64){
+  const key=await crypto.subtle.importKey("raw",enc.encode(password),"PBKDF2",false,["deriveBits"]);
+  const bits=await crypto.subtle.deriveBits(
+    {name:"PBKDF2",salt:fromB64url(saltB64),iterations:100000,hash:"SHA-256"},key,256);
+  return b64url(bits);
+}
+async function signJWT(payload,secret){
+  const head=b64url(enc.encode(JSON.stringify({alg:"HS256",typ:"JWT"})));
+  const body=b64url(enc.encode(JSON.stringify(payload)));
+  const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const sig=await crypto.subtle.sign("HMAC",key,enc.encode(head+"."+body));
+  return head+"."+body+"."+b64url(sig);
+}
+async function verifyJWT(token,secret){
+  try{
+    const [head,body,sig]=token.split(".");
+    const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+    const ok=await crypto.subtle.verify("HMAC",key,fromB64url(sig),enc.encode(head+"."+body));
+    if(!ok) return null;
+    const payload=JSON.parse(new TextDecoder().decode(fromB64url(body)));
+    if(payload.exp<Date.now()/1000) return null;
+    return payload;
+  }catch{ return null; }
+}
+async function rateLimit(env,bucket,limit,windowSec){
+  const now=Math.floor(Date.now()/1000);
+  const row=await env.DB.prepare("SELECT count,window_start FROM rate_limits WHERE bucket=?").bind(bucket).first();
+  if(!row||now-row.window_start>=windowSec){
+    await env.DB.prepare("INSERT OR REPLACE INTO rate_limits(bucket,count,window_start) VALUES(?,1,?)")
+      .bind(bucket,now).run();
+    return true;
+  }
+  if(row.count>=limit) return false;
+  await env.DB.prepare("UPDATE rate_limits SET count=count+1 WHERE bucket=?").bind(bucket).run();
+  return true;
+}
+const clean=(v,max)=>String(v==null?"":v).replace(/[\u0000-\u001F\u007F]/g,"").slice(0,max);
+const validEmail=e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)&&e.length<=254;
+async function sendMagicEmail(env,email,link){
+  // TODO: connect your email provider here (Resend/MailChannels/SES).
+  // Never log the link in production.
+  if(env.DEV_MODE==="1") return link;
+  return null;
+}
+export default {
+  async fetch(req,env){
+    const url=new URL(req.url);
+    const origin=env.ALLOWED_ORIGIN||"";
+    if(req.method==="OPTIONS") return json({},204,origin);
+    if(origin&&req.headers.get("Origin")&&req.headers.get("Origin")!==origin)
+      return json({error:"origin not allowed"},403,origin);
+    const ip=req.headers.get("CF-Connecting-IP")||"unknown";
+    const path=url.pathname;
+    const body=req.method==="GET"?{}:await req.json().catch(()=>({}));
+    const auth=async()=>{
+      const h=req.headers.get("Authorization")||"";
+      if(!h.startsWith("Bearer ")) return null;
+      return verifyJWT(h.slice(7),env.JWT_SECRET);
+    };
+    const session=async user=>({ token:await signJWT(
+      {sub:user.id,email:user.email,exp:Math.floor(Date.now()/1000)+7*86400},env.JWT_SECRET),
+      user:{id:user.id,email:user.email} });
+
+    if(path==="/health") return json({ok:true},200,origin);
+
+    if(path==="/auth/register"&&req.method==="POST"){
+      if(!await rateLimit(env,"reg:"+ip,10,3600)) return json({error:"rate limited"},429,origin);
+      const email=clean(body.email,254).toLowerCase(), password=String(body.password||"");
+      if(!validEmail(email)||password.length<8) return json({error:"valid email + 8+ char password required"},400,origin);
+      const exists=await env.DB.prepare("SELECT id FROM users WHERE email=?").bind(email).first();
+      if(exists) return json({error:"account already exists — sign in"},409,origin);
+      const salt=b64url(crypto.getRandomValues(new Uint8Array(16)));
+      const user={id:crypto.randomUUID(),email};
+      await env.DB.prepare("INSERT INTO users(id,email,pass_hash,salt,created_at) VALUES(?,?,?,?,?)")
+        .bind(user.id,email,await hashPassword(password,salt),salt,Date.now()).run();
+      return json(await session(user),201,origin);
+    }
+    if(path==="/auth/login"&&req.method==="POST"){
+      if(!await rateLimit(env,"login:"+ip,20,3600)) return json({error:"rate limited"},429,origin);
+      const email=clean(body.email,254).toLowerCase(), password=String(body.password||"");
+      const user=await env.DB.prepare("SELECT * FROM users WHERE email=?").bind(email).first();
+      if(!user||!user.pass_hash||await hashPassword(password,user.salt)!==user.pass_hash)
+        return json({error:"email or password incorrect"},401,origin);
+      return json(await session(user),200,origin);
+    }
+    if(path==="/auth/magic"&&req.method==="POST"){
+      if(!await rateLimit(env,"magic:"+ip,5,3600)) return json({error:"rate limited"},429,origin);
+      const email=clean(body.email,254).toLowerCase();
+      if(!validEmail(email)) return json({error:"valid email required"},400,origin);
+      const token=b64url(crypto.getRandomValues(new Uint8Array(32)));
+      await env.DB.prepare("INSERT OR REPLACE INTO magic_tokens(token_hash,email,expires_at) VALUES(?,?,?)")
+        .bind(await sha256hex(token),email,Date.now()+15*60000).run();
+      const devLink=await sendMagicEmail(env,email,"travel-wrapped magic token: "+token);
+      return json({ok:true,message:"If that email can sign in, a link is on its way.",
+        ...(env.DEV_MODE==="1"?{devToken:token}:{})},200,origin);
+    }
+    if(path==="/auth/magic/verify"&&req.method==="POST"){
+      const token=String(body.token||"");
+      const row=await env.DB.prepare("SELECT email,expires_at FROM magic_tokens WHERE token_hash=?")
+        .bind(await sha256hex(token)).first();
+      if(!row||row.expires_at<Date.now()) return json({error:"link expired — request a new one"},401,origin);
+      await env.DB.prepare("DELETE FROM magic_tokens WHERE token_hash=?").bind(await sha256hex(token)).run();
+      let user=await env.DB.prepare("SELECT * FROM users WHERE email=?").bind(row.email).first();
+      if(!user){
+        user={id:crypto.randomUUID(),email:row.email};
+        await env.DB.prepare("INSERT INTO users(id,email,created_at) VALUES(?,?,?)")
+          .bind(user.id,row.email,Date.now()).run();
+      }
+      return json(await session(user),200,origin);
+    }
+    if(path==="/auth/me"&&req.method==="DELETE"){
+      const me=await auth(); if(!me) return json({error:"sign in required"},401,origin);
+      await env.DB.prepare("DELETE FROM trips WHERE user_id=?").bind(me.sub).run();
+      await env.DB.prepare("DELETE FROM gallery WHERE user_id=?").bind(me.sub).run();
+      await env.DB.prepare("DELETE FROM users WHERE id=?").bind(me.sub).run();
+      return json({ok:true,deleted:true},200,origin);
+    }
+
+    if(path==="/trips"&&req.method==="GET"){
+      const me=await auth(); if(!me) return json({error:"sign in required"},401,origin);
+      const rows=await env.DB.prepare("SELECT id,name,route_json,updated_at FROM trips WHERE user_id=? ORDER BY updated_at DESC LIMIT 200")
+        .bind(me.sub).all();
+      return json({trips:rows.results.map(r=>({id:r.id,name:r.name,route:JSON.parse(r.route_json),updatedAt:r.updated_at}))},200,origin);
+    }
+    if(path==="/trips"&&req.method==="POST"){
+      const me=await auth(); if(!me) return json({error:"sign in required"},401,origin);
+      if(!await rateLimit(env,"trips:"+me.sub,120,3600)) return json({error:"rate limited"},429,origin);
+      const name=clean(body.name,60)||"Trip";
+      const routeJson=JSON.stringify(body.route||{});
+      if(routeJson.length>100000||!Array.isArray((body.route||{}).stops))
+        return json({error:"invalid route"},400,origin);
+      const id=clean(body.id,64)||crypto.randomUUID();
+      await env.DB.prepare("INSERT OR REPLACE INTO trips(id,user_id,name,route_json,updated_at) VALUES(?,?,?,?,?)")
+        .bind(id,me.sub,name,routeJson,Date.now()).run();
+      return json({ok:true,id},201,origin);
+    }
+    const tripMatch=path.match(/^\/trips\/([\w-]+)$/);
+    if(tripMatch&&req.method==="DELETE"){
+      const me=await auth(); if(!me) return json({error:"sign in required"},401,origin);
+      await env.DB.prepare("DELETE FROM trips WHERE id=? AND user_id=?").bind(tripMatch[1],me.sub).run();
+      return json({ok:true},200,origin);
+    }
+
+    if(path==="/gallery"&&req.method==="GET"){
+      const rows=await env.DB.prepare(
+        "SELECT id,title,caption,share_link,created_at FROM gallery WHERE status='approved' ORDER BY created_at DESC LIMIT 60").all();
+      return json({items:rows.results},200,origin);
+    }
+    if(path==="/gallery"&&req.method==="POST"){
+      const me=await auth(); if(!me) return json({error:"sign in required"},401,origin);
+      if(!await rateLimit(env,"gallery:"+me.sub,10,86400)) return json({error:"rate limited"},429,origin);
+      const title=clean(body.title,80), caption=clean(body.caption,600);
+      const shareLink=clean(body.shareLink,4000);
+      const routeJson=JSON.stringify(body.route||{});
+      if(!title||routeJson.length>100000) return json({error:"invalid submission"},400,origin);
+      const id=crypto.randomUUID();
+      await env.DB.prepare("INSERT INTO gallery(id,user_id,title,caption,share_link,route_json,status,created_at) VALUES(?,?,?,?,?,?,?,?)")
+        .bind(id,me.sub,title,caption,shareLink,routeJson,"pending",Date.now()).run();
+      return json({ok:true,id,status:"pending"},201,origin);
+    }
+    const approveMatch=path.match(/^\/gallery\/([\w-]+)\/approve$/);
+    if(approveMatch&&req.method==="POST"){
+      if(!env.ADMIN_KEY||req.headers.get("X-Admin-Key")!==env.ADMIN_KEY)
+        return json({error:"admin key required"},403,origin);
+      await env.DB.prepare("UPDATE gallery SET status='approved' WHERE id=?").bind(approveMatch[1]).run();
+      return json({ok:true,approved:approveMatch[1]},200,origin);
+    }
+    return json({error:"not found"},404,origin);
+  }
+};
+</script>
+<script src="js/app.js"></script>
+</body>
+</html>

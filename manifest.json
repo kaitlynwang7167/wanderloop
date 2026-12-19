@@ -1,0 +1,22 @@
+{
+  "name": "Travel Wrapped Maker",
+  "short_name": "Travel Wrapped",
+  "display": "standalone",
+  "background_color": "#D9EEFB",
+  "theme_color": "#D9EEFB",
+  "start_url": ".",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
