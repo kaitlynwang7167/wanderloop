@@ -1,0 +1,7 @@
+name = "travel-wrapped-metrics"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "METRICS"
+id = "fdef439b5f4242358bcbc71a25f0d5ee"
