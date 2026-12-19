@@ -1,16 +1,13 @@
 "use strict";
 /* ============================== SITE CONFIG (deploy) ==============================
-   ONE-LINE DEPLOY EDIT: replace kaitlynwang7167 with the real GitHub username.
    This constant drives canonical / Open Graph / Twitter / JSON-LD tags, the
    GitHub + feedback links, and share / QR / embed URLs whenever the page is
    NOT already running on its real host (local file, preview, sandbox). On
    the real host (the configured domain, or any *.github.io page) share, QR
-   and embed links use the live address instead, so they stay correct even
-   before this placeholder is swapped. */
+   and embed links use the live address instead. */
 const SITE_URL = "https://kaitlynwang7167.github.io/travel-wrapped-maker/";
-function siteUrlIsPlaceholder(){ return SITE_URL.indexOf("kaitlynwang7167")>-1; }
+function siteUrlIsPlaceholder(){ return false; }
 function githubRepoUrl(){
-  if(siteUrlIsPlaceholder()) return "https://github.com/kaitlynwang7167/travel-wrapped-maker";
   try{
     var host=new URL(SITE_URL).hostname;               /* USERNAME.github.io */
     var user=host.split(".")[0]||"kaitlynwang7167";
@@ -315,11 +312,11 @@ var THEMES = {
      baby-blue chrome so controls stay readable (canvasOnly). */
   dark:  { label:"Dark map", canvasOnly:true, bg:"#10233D", deep:"#1D3A5F", ink:"#F2F7FD", soft:"#B9CFE8", muted:"#8FA9C4",
            accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#2A4A73", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE",
-           landStroke:"rgba(255,158,187,0.55)", landFill:"#1E3A5F", gridRGB:"185,207,232", routeRGB:"242,247,253",
+           landStroke:"rgba(255,158,187,0.55)", landFill:"#1E3A5F", globeEdgeRGB:"185,207,232", routeRGB:"242,247,253",
            cardFill:"rgba(16,35,61,0.95)", track:"#2A4A73", pillBg:"#FF9EBB", pillText:"#13294B" },
   dotted:{ label:"Dotted world", canvasOnly:true, bg:"#F2F8FD", deep:"#D9EEFB", ink:"#13294B", soft:"#3D5A80", muted:"#5B7A99",
            accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#C9E2F4", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE",
-           landStroke:"rgba(19,41,75,0.22)", landFill:"dotted", gridRGB:"61,90,128", routeRGB:"19,41,75" }
+           landStroke:"rgba(19,41,75,0.22)", landFill:"dotted", globeEdgeRGB:"61,90,128", routeRGB:"19,41,75" }
 };
 var state = {
   /* speed = preview playback speed; exportSpeed = speed the downloaded
@@ -328,7 +325,7 @@ var state = {
   stops:[], time:0, playing:true, recording:false,
   theme:"blue", showCard:true, showLabels:true, showDates:false, units:"mi",
   aspect:"9:16", exportFormat:"video",
-  mapMode:"flat", terminator:true, font:"montserrat",
+  mapMode:"flat", font:"montserrat",
   textColor:"", accentColor:"", bgColor:"", sfxOn:true, sfxVolume:0.5,
   watermark:false   /* "Made with Travel Wrapped Maker" footer; OFF by default */
 };
@@ -345,7 +342,7 @@ var historyStack=[];
 function snapshot(){
   return { year:state.year,title:state.title,name:state.name,speed:state.speed,exportSpeed:state.exportSpeed,
     theme:state.theme,showCard:state.showCard,showLabels:state.showLabels,showDates:state.showDates,units:state.units,
-    aspect:state.aspect,exportFormat:state.exportFormat,mapMode:state.mapMode,terminator:state.terminator,
+    aspect:state.aspect,exportFormat:state.exportFormat,mapMode:state.mapMode,
     font:state.font,textColor:state.textColor,accentColor:state.accentColor,bgColor:state.bgColor,
     watermark:!!state.watermark,
     stops:state.stops.map(function(s){ return Object.assign({},s); }) };
@@ -361,7 +358,7 @@ function restoreSnapshot(snap){
   state.exportSpeed=snap.exportSpeed||2;
   state.theme=snap.theme; state.showCard=snap.showCard; state.showLabels=snap.showLabels; state.showDates=!!snap.showDates; state.units=snap.units;
   state.aspect=snap.aspect||"9:16"; state.exportFormat=snap.exportFormat||"video";
-  state.mapMode=snap.mapMode==="globe"?"globe":"flat"; state.terminator=snap.terminator!==false;
+  state.mapMode=snap.mapMode==="globe"?"globe":"flat";
   state.watermark=snap.watermark===true;
   if(typeof syncWatermarkToggle==="function") syncWatermarkToggle();
   state.font=snap.font||"montserrat"; state.textColor=snap.textColor||"";
@@ -457,7 +454,7 @@ var ctx = canvas.getContext("2d");
 var W=540,H=960;
 var NAVY="#13294B", PEACH="#FFD1DC", PEACHD="#FF9EBB", BLUE="#D9EEFB",
     SOFT="#3D5A80", MUTEDC="#5B7A99", LAND_STROKE="rgba(90,150,205,0.55)",
-    LAND_FILL="#FFFFFF", GRID_RGB="61,90,128", ROUTE_RGB="19,41,75",
+    LAND_FILL="#FFFFFF", GLOBE_EDGE_RGB="61,90,128", ROUTE_RGB="19,41,75",
     CARD_FILL="rgba(255,255,255,0.96)", TRACK_COL="#E3F0FA",
     PILL_BG="#13294B", PILL_TEXT="#FFFFFF", dotPattern=null;
 var canvasScale=1; /* >1 only while exporting / saving a poster at higher resolution */
@@ -557,7 +554,7 @@ function cameraAt(seg, p){
     tilt: 0.84 - smoothBump(p)*0.07
   };
 }
-/* ---- great-circle + globe (orthographic) + day/night terminator ---- */
+/* ---- great-circle + globe (orthographic) ---- */
 function toVec(lat,lng){
   var phi=lat*Math.PI/180, lam=lng*Math.PI/180;
   return [Math.cos(phi)*Math.cos(lam),Math.cos(phi)*Math.sin(lam),Math.sin(phi)];
@@ -589,35 +586,7 @@ function project(lat,lng,cam,alt){
   return { x: W/2 + wrapDelta(lng-cam.lng)*scale,
            y: H*0.46 - (lat-cam.lat)*scale*cam.tilt, visible:true, cosc:1 };
 }
-/** Approximate subsolar point for a date (declination + noon-UTC base,
-    rotated a little by segment progress so the terminator drifts). */
-function sunPosition(dateISO,frac){
-  var d=dateISO?new Date(dateISO+"T12:00:00Z"):new Date();
-  if(isNaN(d)) d=new Date();
-  var start=Date.UTC(d.getUTCFullYear(),0,0);
-  var dayNum=Math.floor((Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-start)/86400000);
-  var decl=-23.44*Math.cos(2*Math.PI*(dayNum+10)/365);
-  var hoursUTC=12+(frac||0)*6;
-  return { lat:decl, lng:wrapDelta(15*(12-hoursUTC)) };
-}
-function drawNightFlat(cam,sun){
-  if(!state.terminator) return;
-  var scale=(W/360)*cam.zoom, step=7.5;
-  var sd=Math.sin(sun.lat*Math.PI/180), cd=Math.cos(sun.lat*Math.PI/180);
-  for(var lat=-78;lat<=78;lat+=step){
-    var phi=lat*Math.PI/180, sp=Math.sin(phi), cp=Math.cos(phi);
-    for(var lng=-180;lng<180;lng+=step){
-      var cosz=sp*sd+cp*cd*Math.cos((lng-sun.lng)*Math.PI/180);
-      var alpha=clamp(-cosz*1.5,0,1)*0.27;
-      if(alpha<0.012) continue;
-      var pt=project(lat,lng,cam);
-      if(pt.x<-40||pt.x>W+40||pt.y<-40||pt.y>H+40) continue;
-      ctx.fillStyle="rgba(10,25,60,"+alpha.toFixed(3)+")";
-      ctx.fillRect(pt.x-step*scale/2,pt.y-step*scale*cam.tilt/2,step*scale+1.5,step*scale*cam.tilt+1.5);
-    }
-  }
-}
-function drawGlobe(cam,sun){
+function drawGlobe(cam){
   ctx.fillStyle=BLUE; ctx.fillRect(0,0,W,H);
   var R=globeRadius(cam), cx=W/2, cy=H*0.46;
   /* sphere body + soft limb shading */
@@ -628,17 +597,6 @@ function drawGlobe(cam,sun){
   ctx.save();
   ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.clip();
   ctx.fillStyle=BLUE; ctx.fillRect(cx-R,cy-R,R*2,R*2);
-  /* graticule */
-  ctx.strokeStyle="rgba("+GRID_RGB+",0.16)"; ctx.lineWidth=1;
-  var gl,gt,pt,pen;
-  for(gl=-180;gl<180;gl+=20){ ctx.beginPath(); pen=false;
-    for(gt=-90;gt<=90;gt+=4){ pt=project(gt,gl,cam);
-      if(pt.visible){ if(!pen){ctx.moveTo(pt.x,pt.y);pen=true;} else ctx.lineTo(pt.x,pt.y); } else pen=false; }
-    ctx.stroke(); }
-  for(gt=-60;gt<=80;gt+=20){ ctx.beginPath(); pen=false;
-    for(gl=-180;gl<=180;gl+=4){ pt=project(gt,gl,cam);
-      if(pt.visible){ if(!pen){ctx.moveTo(pt.x,pt.y);pen=true;} else ctx.lineTo(pt.x,pt.y); } else pen=false; }
-    ctx.stroke(); }
   /* land: subdivide edges so coastlines hug the limb, fill visible runs */
   LAND.forEach(function(poly){
     var pts=[];
@@ -656,55 +614,15 @@ function drawGlobe(cam,sun){
     ctx.fillStyle=LAND_FILL==="dotted"?"rgba(255,255,255,0.85)":LAND_FILL; ctx.fill();
     ctx.strokeStyle=LAND_STROKE; ctx.lineWidth=1.4; ctx.stroke();
   });
-  /* night hemisphere: gradient along the sun axis */
-  if(state.terminator&&sun){
-    var phi0=cam.lat*Math.PI/180, dl=wrapDelta(sun.lng-cam.lng)*Math.PI/180;
-    var sx=Math.cos(sun.lat*Math.PI/180)*Math.sin(dl);
-    var sy=-(Math.cos(phi0)*Math.sin(sun.lat*Math.PI/180)-Math.sin(phi0)*Math.cos(sun.lat*Math.PI/180)*Math.cos(dl));
-    var sl=Math.hypot(sx,sy)||1; sx/=sl; sy/=sl;
-    var ng=ctx.createLinearGradient(cx+sx*R,cy+sy*R,cx-sx*R,cy-sy*R);
-    ng.addColorStop(0,"rgba(10,25,60,0)");
-    ng.addColorStop(0.5,"rgba(10,25,60,0.04)");
-    ng.addColorStop(1,"rgba(10,25,60,0.38)");
-    ctx.fillStyle=ng; ctx.fillRect(cx-R,cy-R,R*2,R*2);
-  }
   ctx.fillStyle=grad; ctx.fillRect(cx-R,cy-R,R*2,R*2);
   ctx.restore();
   ctx.beginPath(); ctx.arc(cx,cy,R,0,7);
-  ctx.strokeStyle="rgba("+GRID_RGB+",0.45)"; ctx.lineWidth=1.6; ctx.stroke();
+  ctx.strokeStyle="rgba("+GLOBE_EDGE_RGB+",0.45)"; ctx.lineWidth=1.6; ctx.stroke();
 }
-function drawMap(cam,sun){
-  if(state.mapMode==="globe"){ drawGlobe(cam,sun); return; }
+function drawMap(cam){
+  if(state.mapMode==="globe"){ drawGlobe(cam); return; }
   var scale=(W/360)*cam.zoom;
   ctx.fillStyle=BLUE; ctx.fillRect(0,0,W,H);
-  /* graticule dots + lines, crossfading between grid densities as
-     zoom crosses each threshold so the map texture never pops */
-  var levels=[20,10,5,2], thresholds=[1.5,2.6,5];
-  var li=cam.zoom>5?3:cam.zoom>2.6?2:cam.zoom>1.5?1:0;
-  function drawGrid(step,alpha){
-    if(alpha<=0.01) return;
-    ctx.fillStyle="rgba("+GRID_RGB+","+(0.16*alpha)+")";
-    for(var lat=-60;lat<=80;lat+=step) for(var lng=-180;lng<180;lng+=step){
-      var p=project(lat,lng,cam);
-      if(p.x>-10&&p.x<W+10&&p.y>-10&&p.y<H+10){ ctx.beginPath(); ctx.arc(p.x,p.y,1.6,0,7); ctx.fill(); }
-    }
-    ctx.strokeStyle="rgba("+GRID_RGB+","+(0.07*alpha)+")"; ctx.lineWidth=1;
-    for(var glat=-60;glat<=80;glat+=step){
-      var gy=project(glat,cam.lng,cam).y;
-      if(gy>-10&&gy<H+10){ ctx.beginPath(); ctx.moveTo(0,gy); ctx.lineTo(W,gy); ctx.stroke(); }
-    }
-    for(var glng=-180;glng<180;glng+=step){
-      var gx=project(cam.lat,glng,cam).x;
-      if(gx>-10&&gx<W+10){ ctx.beginPath(); ctx.moveTo(gx,0); ctx.lineTo(gx,H); ctx.stroke(); }
-    }
-  }
-  var gridFade=0;
-  if(li<3){
-    var th=thresholds[li];
-    gridFade=easeInOut(clamp((cam.zoom-th*0.78)/(th*0.22),0,1));
-  }
-  drawGrid(levels[li],1-gridFade);
-  if(gridFade>0) drawGrid(levels[li+1],gridFade);
   /* land */
   var viewHalfLng=190/cam.zoom, viewHalfLat=400/cam.zoom;
   LAND.forEach(function(poly,ri){
@@ -744,7 +662,6 @@ function drawMap(cam,sun){
       }
     });
   });
-  if(sun) drawNightFlat(cam,sun);
 }
 /* Route arcs follow the true great circle (slerp), lifted off the
    surface: flat mode lifts in screen space, globe mode raises altitude. */
@@ -1039,13 +956,7 @@ function render(){
     if(i===timeline.segs.length-1){ seg=s; p=1; }
   }
   var cam=cameraAt(seg,p);
-  var sunDate="", sunFrac=p;
-  if(state.stops.length){
-    var si=seg.type==="fly"?seg.index+1:(seg.index||0);
-    var sStop=state.stops[clamp(si,0,state.stops.length-1)];
-    if(sStop) sunDate=sStop.date||"";
-  }
-  drawMap(cam,sunPosition(sunDate,sunFrac));
+  drawMap(cam);
   if(state.stops.length) drawRoute(seg,p,cam);
   state.stops.forEach(function(stop,i){
     var anim=polaroidState(stop,i,t);
@@ -1993,7 +1904,7 @@ function applyTheme(key){
   root.setProperty("--tint",page.tint); root.setProperty("--tint2",page.tint2);
   BLUE=t.bg; NAVY=t.ink; SOFT=t.soft; MUTEDC=t.muted;
   PEACH=t.accent; PEACHD=t.accentDeep; LAND_STROKE=t.landStroke;
-  LAND_FILL=t.landFill||"#FFFFFF"; GRID_RGB=t.gridRGB||"61,90,128";
+  LAND_FILL=t.landFill||"#FFFFFF"; GLOBE_EDGE_RGB=t.globeEdgeRGB||"61,90,128";
   ROUTE_RGB=t.routeRGB||"19,41,75"; CARD_FILL=t.cardFill||"rgba(255,255,255,0.96)";
   TRACK_COL=t.track||"#E3F0FA"; PILL_BG=t.pillBg||t.ink; PILL_TEXT=t.pillText||"#FFFFFF";
   /* custom colour overrides (text / accent / map background) */
@@ -2042,7 +1953,6 @@ var TEMPLATES=[
 function syncMapControls(){
   document.getElementById("mapFlatBtn").setAttribute("aria-pressed",state.mapMode==="flat");
   document.getElementById("mapGlobeBtn").setAttribute("aria-pressed",state.mapMode==="globe");
-  document.getElementById("terminatorBtn").setAttribute("aria-pressed",!!state.terminator);
 }
 function syncStyleControls(){
   document.getElementById("fontSelect").value=state.font;
@@ -2060,10 +1970,6 @@ function setMapMode(mode){
 }
 document.getElementById("mapFlatBtn").addEventListener("click",function(){ setMapMode("flat"); });
 document.getElementById("mapGlobeBtn").addEventListener("click",function(){ setMapMode("globe"); });
-document.getElementById("terminatorBtn").addEventListener("click",function(){
-  state.terminator=!state.terminator; syncMapControls(); scheduleAutosave(); render();
-  toast(state.terminator?"🌙 Day/night shading on — night side follows each leg's date":"Day/night shading off");
-});
 document.getElementById("templateChips").innerHTML=TEMPLATES.map(function(t){
   return '<button class="chip" data-template="'+t.id+'">'+esc(t.label)+'</button>';
 }).join("");
@@ -2206,7 +2112,7 @@ function serializeRoute(){
   return { v:3, year:state.year,title:state.title,name:state.name,speed:state.speed,exportSpeed:state.exportSpeed,
     theme:state.theme,showCard:state.showCard,showLabels:state.showLabels,showDates:state.showDates,units:state.units,
     aspect:state.aspect,exportFormat:state.exportFormat,reducedMotion:!!state.reducedMotion,
-    mapMode:state.mapMode,terminator:state.terminator,font:state.font,
+    mapMode:state.mapMode,font:state.font,
     textColor:state.textColor,accentColor:state.accentColor,bgColor:state.bgColor,
     sfxOn:state.sfxOn,sfxVolume:state.sfxVolume,watermark:!!state.watermark,
     music:{ volume:music.volume,offset:music.offset,beatSync:music.beatSync,muted:music.muted },
@@ -2228,7 +2134,6 @@ function applyRouteData(data){
   state.title=cleanText(data.title,40)||"TRAVEL WRAPPED";
   state.name=cleanText(data.name,40);
   state.mapMode=data.mapMode==="globe"?"globe":"flat";
-  state.terminator=data.terminator!==false;
   state.font=FONT_STACKS[data.font]?data.font:"montserrat";
   state.textColor=cleanColor(data.textColor);
   state.accentColor=cleanColor(data.accentColor);
@@ -2292,7 +2197,7 @@ function base64UrlToBytes(str){
 /** @param {RouteData} data @returns {string} Compact base64url share payload. */
 function encodeShareData(data){
   var compact={ v:2,y:data.year,t:data.title,n:data.name,th:data.theme,a:data.aspect,f:data.exportFormat,
-    sp:data.speed,es:data.exportSpeed,u:data.units,mm:data.mapMode,tn:data.terminator?1:0,
+    sp:data.speed,es:data.exportSpeed,u:data.units,mm:data.mapMode,
     fo:data.font,tc:data.textColor,ac:data.accentColor,bc:data.bgColor,
     o:[data.showCard?1:0,data.showLabels?1:0,data.showDates?1:0,data.watermark?1:0],
     s:data.stops.map(function(s){ return [s.name,s.country,s.flag,Math.round(s.lat*1000)/1000,Math.round(s.lng*1000)/1000,s.date||"",s.mode||"plane"]; }) };
@@ -2307,7 +2212,7 @@ function decodeShareData(code){
     throw new Error("bad share link");
   return { year:compact.y,title:compact.t,name:compact.n,theme:compact.th,aspect:compact.a,exportFormat:compact.f,
     speed:compact.sp,exportSpeed:compact.es,units:compact.u,
-    mapMode:compact.mm,terminator:compact.tn!==0,font:compact.fo,
+    mapMode:compact.mm,font:compact.fo,
     textColor:compact.tc,accentColor:compact.ac,bgColor:compact.bc,
     showCard:!compact.o||compact.o[0]!==0, showLabels:!compact.o||compact.o[1]!==0, showDates:!!(compact.o&&compact.o[2]),
     watermark:!!(compact.o&&compact.o[3]),
@@ -3210,7 +3115,7 @@ window.TravelWrapped={
   encodeShareData:encodeShareData,decodeShareData:decodeShareData,
   generateCaption:generateCaption,encodeGIFBytes:encodeGIFBytes,
   serializeRoute:serializeRoute,parseExif:parseExif,scorePhoto:scorePhoto,
-  qrEncode:qrEncode,gcPoint:gcPoint,sunPosition:sunPosition,detectOnsets:detectOnsets,
+  qrEncode:qrEncode,gcPoint:gcPoint,detectOnsets:detectOnsets,
   runSelfTests:runSelfTests,examples:EXAMPLES,landRings:LAND.length,
   SITE_URL:SITE_URL,siteBaseUrl:siteBaseUrl,buildShareLink:buildShareLink,
   detectExportSupport:detectExportSupport,feedbackUrl:feedbackUrl
@@ -3304,6 +3209,25 @@ function renderExamples(){
    (IntersectionObserver), when the tab is hidden, and under reduced
    motion (one static frame). */
 var previewObserver=null, previewRaf=0, previewVisible={};
+/* Coastline rings with longitudes unwrapped (each point within 180° of
+   the previous), cached once. Rings that cross the antimeridian (Fiji,
+   Russia) otherwise stroke a straight line right across the preview. */
+var previewLandCache=null;
+function unwrappedLand(){
+  if(previewLandCache) return previewLandCache;
+  previewLandCache=LAND.map(function(ring){
+    var pts=[], prev=null, bb=[1e9,1e9,-1e9,-1e9];
+    ring.forEach(function(pt){
+      var lng=pt[0];
+      if(prev!==null){ while(lng-prev>180)lng-=360; while(lng-prev<-180)lng+=360; }
+      prev=lng; pts.push([lng,pt[1]]);
+      if(lng<bb[0])bb[0]=lng; if(pt[1]<bb[1])bb[1]=pt[1];
+      if(lng>bb[2])bb[2]=lng; if(pt[1]>bb[3])bb[3]=pt[1];
+    });
+    return { pts:pts, bb:bb };
+  });
+  return previewLandCache;
+}
 function drawExamplePreview(cv,ex,t){
   var g=cv.getContext("2d"), w=cv.width, h=cv.height;
   var theme=THEMES[ex.theme]||THEMES.blue;
@@ -3332,12 +3256,13 @@ function drawExamplePreview(cv,ex,t){
   function proj(lat,lng){ return [ (lng-minLng)/(maxLng-minLng)*w, h-(lat-minLat)/(maxLat-minLat)*h ]; }
   g.fillStyle=theme.bg; g.fillRect(0,0,w,h);
   g.save(); g.beginPath(); g.rect(0,0,w,h); g.clip();
-  if(typeof LAND!=="undefined") LAND.forEach(function(ring,ri){
+  if(typeof LAND!=="undefined") unwrappedLand().forEach(function(entry){
     [-360,0,360].forEach(function(off){
-      var bb=(typeof LAND_BBOX!=="undefined"&&LAND_BBOX[ri])||null;
-      if(bb&&(bb[2]+off<minLng||bb[0]+off>maxLng||bb[3]<minLat||bb[1]>maxLat)) return;
+      var bb=entry.bb;
+      if(bb[2]+off<minLng||bb[0]+off>maxLng||bb[3]<minLat||bb[1]>maxLat) return;
       g.beginPath();
-      ring.forEach(function(pt,j){ var xy=proj(pt[1],pt[0]+off); if(j===0)g.moveTo(xy[0],xy[1]); else g.lineTo(xy[0],xy[1]); });
+      entry.pts.forEach(function(pt,j){ var xy=proj(pt[1],pt[0]+off);
+        if(j===0)g.moveTo(xy[0],xy[1]); else g.lineTo(xy[0],xy[1]); });
       g.closePath();
       g.fillStyle=theme.canvasOnly&&ex.theme==="dark"?"#1E3A5F":"rgba(255,255,255,0.9)"; g.fill();
       g.strokeStyle=theme.landStroke||"rgba(90,150,205,0.55)"; g.lineWidth=1.4; g.stroke();
@@ -4021,10 +3946,11 @@ function runSelfTests(){
       return "orthographic + backface culling";
     } finally { state.mapMode=prev; }
   });
-  check("Day/night terminator: solstice declinations",function(){
-    var jun=sunPosition("2026-06-21",0), dec=sunPosition("2026-12-21",0);
-    assert(jun.lat>20&&dec.lat<-20,"declinations "+jun.lat.toFixed(1)+"/"+dec.lat.toFixed(1));
-    return "Jun "+jun.lat.toFixed(1)+"° · Dec "+dec.lat.toFixed(1)+"°";
+  check("Clean map: no graticule or day/night shading",function(){
+    assert(!document.getElementById("terminatorBtn"),"day/night toggle should be gone");
+    assert(!("terminator" in serializeRoute()),"route data should not carry a terminator flag");
+    assert(drawMap.length===1&&drawGlobe.length===1,"map renderers take no sun/terminator input");
+    return "coastlines, arcs, pins and labels only";
   });
   check("QR encoder: structure + capacity guard",function(){
     var q=qrEncode("HELLO WORLD");
