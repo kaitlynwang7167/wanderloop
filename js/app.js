@@ -71,7 +71,8 @@ applySiteConfig();
    Events: page_view, route_started (once per visit), stop_added (props.count),
    photo_added, video_exported (props.resolution + props.theme + props.speed),
    share_clicked, template_used, globe_used, challenge_created, qr_created,
-   embed_copied, gallery_submitted. NOTE: those 7 names are in the repo
+   embed_copied, gallery_submitted, plus client_error (sanitised, truncated
+   message only — see error monitoring below). NOTE: those names are in the repo
    worker's allowlist, but the LIVE metrics worker must be redeployed with
    it or it will (correctly) drop them.
    Nothing else is sent — no names, handles, cities, routes, dates, photos, or identifiers,
@@ -81,7 +82,7 @@ applySiteConfig();
 const METRICS_ENDPOINT = "https://travel-wrapped-metrics.kaitlynwang7167.workers.dev/event";
 var METRICS_EVENTS = { page_view:1, route_started:1, stop_added:1, photo_added:1, video_exported:1,
   share_clicked:1, template_used:1, globe_used:1, challenge_created:1, qr_created:1,
-  embed_copied:1, gallery_submitted:1 };
+  embed_copied:1, gallery_submitted:1, client_error:1 };
 var metricsRouteStarted = false;
 function trackEvent(event, props){
   if(!METRICS_ENDPOINT || !METRICS_EVENTS[event]) return;
@@ -106,6 +107,44 @@ function trackRouteStarted(){
   metricsRouteStarted = true;
   trackEvent("route_started");
 }
+/* ============================== ERROR MONITORING ==============================
+   Uncaught errors + unhandled promise rejections: one friendly toast for the
+   visitor, one anonymous client_error count for the owner. The message is
+   sanitised (URLs, emails and long tokens stripped) and truncated, and never
+   includes route/photo/name data. Capped + de-duplicated per visit so a
+   repeating error cannot spam toasts or the counter. NOTE: client_error must
+   be added to the metrics worker allowlist (same redeploy as the 7 funnel
+   events) or the worker will drop it. */
+var clientErrorSeen = {}, clientErrorCount = 0;
+function sanitiseErrorMessage(msg){
+  return String(msg == null ? "" : msg)
+    .replace(/https?:\/\/\S+/gi, "[url]")
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]")
+    .replace(/"[^"]*"|'[^']*'/g, "[quoted]")
+    .replace(/[A-Za-z0-9_\-]{24,}/g, "[token]")
+    .replace(/\s+/g, " ").trim().slice(0, 120);
+}
+function reportClientError(kind, rawMessage){
+  try{
+    var message = sanitiseErrorMessage(rawMessage);
+    if(!message || message === "Script error." ||
+       /ResizeObserver loop/.test(message)) return;
+    var key = kind + ":" + message;
+    if(clientErrorSeen[key] || clientErrorCount >= 5) return;
+    clientErrorSeen[key] = 1; clientErrorCount++;
+    trackEvent("client_error", { kind:kind, message:message });
+    if(typeof toast === "function")
+      toast("Something hiccuped — your route is safe. Try that again ✈");
+  }catch(e){ /* error reporting must never throw */ }
+}
+window.addEventListener("error", function(e){
+  reportClientError("error", (e && (e.message || (e.error && e.error.message))) || "Unknown error");
+});
+window.addEventListener("unhandledrejection", function(e){
+  var r = e && e.reason;
+  reportClientError("unhandledrejection",
+    (r && (r.message || String(r))) || "Unhandled promise rejection");
+});
 /* ============================== DATA ============================== */
 /* [name, country, flag, lat, lng] */
 var CITIES = [
@@ -1551,14 +1590,14 @@ function renderStops(){
       +  '<label class="field">Travel to next<select data-field="mode" '+(next?"":"disabled")+'>'+modeOpts+'</select></label>'
       +'</div>'
       +'<div class="photo-row">'
-      +  '<div class="thumb">'+(s.photo?'<img src="'+s.photo+'" alt="" style="object-position:'+Math.round((s.fx==null?0.5:s.fx)*100)+'% '+Math.round((s.fy==null?0.5:s.fy)*100)+'%">':"🖼️")+'</div>'
+      +  '<div class="thumb">'+(s.photo?'<img src="'+s.photo+'" alt="Photo for '+esc(s.name)+'" width="52" height="64" style="object-position:'+Math.round((s.fx==null?0.5:s.fx)*100)+'% '+Math.round((s.fy==null?0.5:s.fy)*100)+'%">':"🖼️")+'</div>'
       +  '<label class="photo-btn">'+(((s.photos||[]).length>=3)?"Collage full (3 photos)":"＋ Add photo"+(((s.photos||[]).length)?" ("+(s.photos.length)+"/3)":"s for "+esc(s.name)+" (up to 3)"))
       +    '<input type="file" accept="image/*" multiple data-field="photo" '+(((s.photos||[]).length>=3)?"disabled":"")+'></label>'
       +  (s.photo?'<button class="mini-btn danger" data-act="unphoto" aria-label="Remove all photos" title="Remove all photos">✕</button>':"")
       +'</div>'
       +(((s.photos||[]).length>1)
         ? '<div class="collage-row">'+s.photos.map(function(ph,pi){
-            return '<span class="collage-thumb"><img src="'+ph.dataUrl+'" alt="">'
+            return '<span class="collage-thumb"><img src="'+ph.dataUrl+'" alt="Photo '+(pi+1)+' for '+esc(s.name)+'" width="52" height="64">'
               +'<button class="mini-btn ct-del" data-photo-act="del" data-photo-index="'+pi+'" aria-label="Remove photo '+(pi+1)+'">✕</button>'
               +(pi>0?'<button class="mini-btn ct-left" data-photo-act="left" data-photo-index="'+pi+'" aria-label="Move photo '+(pi+1)+' earlier">◀</button>':"")
               +(pi<s.photos.length-1?'<button class="mini-btn ct-right" data-photo-act="right" data-photo-index="'+pi+'" aria-label="Move photo '+(pi+1)+' later">▶</button>':"")
@@ -3597,7 +3636,7 @@ document.getElementById("exifInput").addEventListener("change",function(e){
     var box=document.getElementById("exifPreview");
     box.innerHTML='<b>Proposed route</b> <span style="color:var(--muted);font-weight:600">— confirm before applying:</span>'
       +'<div class="preview-grid">'+pendingExifRoute.map(function(s){
-          return '<div class="preview-card"><img src="'+s.photo.dataUrl+'" alt="">'
+          return '<div class="preview-card"><img src="'+s.photo.dataUrl+'" alt="Best photo for '+esc(s.name)+'" width="260" height="184" loading="lazy">'
             +'<b>'+esc(s.name)+' '+esc(s.flag)+'</b>'
             +(s.date?esc(fmtDate(s.date))+' · ':"")+s.photoCount+' photo'+(s.photoCount>1?"s":"")
             +'<br>Best shot <span class="score-badge">'+s.photo.score.score+'/100</span></div>';
@@ -3670,7 +3709,7 @@ function renderSmartPickPreview(){
       var opts=pendingSmartPick.ranked.map(function(r,j){
         return '<option value="'+j+'"'+(r===p?" selected":"")+'>#'+(j+1)+' · '+r.score.score+'/100 · '+esc(r.name.slice(0,22))+'</option>';
       }).join("");
-      return '<div class="preview-card"><img src="'+p.dataUrl+'" alt="">'
+      return '<div class="preview-card"><img src="'+p.dataUrl+'" alt="Suggested photo for '+esc(stop.name)+'" width="260" height="184" loading="lazy">'
         +'<b>'+esc(stop.name)+' '+esc(stop.flag||"")+'</b>'
         +'Smart score <span class="score-badge">'+p.score.score+'/100</span>'
         +'<br>Sharp '+p.score.sharpness+' · Bright '+p.score.brightness+'%'+(p.score.face?" · Face ✓":"")
@@ -4655,6 +4694,227 @@ document.getElementById("downloadHeadersBtn").addEventListener("click",function(
     ""
   ].join("\n"),"text/plain");
   toast("_headers downloaded — put it next to index.html when self-hosting 🔒");
+});
+
+/* ============================== LAUNCH PACK DOWNLOADS ==============================
+   Repo files generated from SITE_URL: branded 404, sitemap + robots,
+   CONTRIBUTING + issue templates, CHANGELOG. Drop them in the repo root
+   (issue templates in .github/ISSUE_TEMPLATE/). */
+document.getElementById("download404Btn").addEventListener("click",function(){
+  downloadText("404.html",[
+    "<!doctype html>",
+    '<html lang="en">',
+    "<head>",
+    '<meta charset="utf-8" />',
+    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />',
+    '<meta name="robots" content="noindex" />',
+    '<meta name="theme-color" content="#D9EEFB" />',
+    "<title>Page not found — Wanderloop</title>",
+    '<link rel="preconnect" href="https://fonts.googleapis.com">',
+    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
+    '<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800;900&display=swap" rel="stylesheet">',
+    "<style>",
+    "  *{box-sizing:border-box}",
+    '  body{margin:0;min-height:100svh;display:flex;align-items:center;justify-content:center;text-align:center;',
+    '    font-family:"Montserrat",system-ui,-apple-system,sans-serif;color:#13294B;padding:24px 16px;',
+    "    background:linear-gradient(180deg,#EAF6FE 0%,#D9EEFB 55%,#EFF8FE 100%)}",
+    "  .pill{display:inline-block;background:#13294B;color:#fff;font-weight:800;letter-spacing:.14em;",
+    "    font-size:11px;padding:7px 14px;border-radius:999px;text-transform:uppercase}",
+    "  .pill b{color:#FFD1DC}",
+    "  h1{font-size:clamp(56px,14vw,96px);font-weight:900;line-height:1;margin:18px 0 6px}",
+    "  h1 .accent{background:linear-gradient(transparent 56%,#FFD1DC 56%,#FFD1DC 94%,transparent 94%);padding:0 .1em;border-radius:.12em}",
+    "  p{margin:0 auto 22px;max-width:440px;color:#3D5A80;font-size:15px;line-height:1.6;font-weight:500}",
+    "  a.btn{display:inline-block;background:#FFD1DC;color:#13294B;border:1.5px solid #FF9EBB;border-radius:999px;",
+    "    font-weight:800;font-size:14px;padding:13px 24px;text-decoration:none}",
+    "  a.btn:hover{background:#FFC9D6}",
+    "  .foot{margin-top:26px;font-size:12px;font-weight:600;color:#4E6C8C}",
+    "  .foot a{color:#3D5A80;font-weight:800}",
+    "</style>",
+    "</head>",
+    "<body>",
+    "  <main>",
+    "    <span class=\"pill\">✈ Wander<b>loop</b></span>",
+    '    <h1><span class="accent">404</span></h1>',
+    "    <p>This stop isn't on the map — the page you're looking for may have moved, or the link has a typo.</p>",
+    '    <a class="btn" href="'+SITE_URL+'">Back to Wanderloop →</a>',
+    '    <p class="foot">© 2026 Kaitlyn Wang · <a href="'+githubRepoUrl()+'/issues">Report a broken link</a></p>',
+    "  </main>",
+    "</body>",
+    "</html>",
+    ""
+  ].join("\n"),"text/html");
+  toast("404.html downloaded — drop it in the repo root ✈");
+});
+document.getElementById("downloadSeoBtn").addEventListener("click",function(){
+  downloadText("sitemap.xml",[
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    "  <url>",
+    "    <loc>"+SITE_URL+"</loc>",
+    "    <lastmod>2026-12-19</lastmod>",
+    "    <changefreq>monthly</changefreq>",
+    "    <priority>1.0</priority>",
+    "  </url>",
+    "</urlset>",
+    ""
+  ].join("\n"),"application/xml");
+  downloadText("robots.txt",[
+    "# Wanderloop — https://kaitlynwang7167.github.io/wanderloop/",
+    "# Note: crawlers read robots.txt from the domain root. On a GitHub Pages",
+    "# project site this file lives under /wanderloop/, so also submit the",
+    "# sitemap in Google Search Console / Bing Webmaster Tools.",
+    "User-agent: *",
+    "Allow: /",
+    "",
+    "Sitemap: "+SITE_URL+"sitemap.xml",
+    ""
+  ].join("\n"),"text/plain");
+  toast("sitemap.xml + robots.txt downloaded — repo root, then submit in Search Console 🔎");
+});
+document.getElementById("downloadContribBtn").addEventListener("click",function(){
+  downloadText("CONTRIBUTING.md",[
+    "# Contributing to Wanderloop",
+    "",
+    "Thanks for stopping by! Wanderloop turns a year of travel into a vertical",
+    "map film, entirely in the browser: "+SITE_URL,
+    "",
+    "## License note",
+    "",
+    "Wanderloop is © 2026 Kaitlyn Wang, all rights reserved (see `LICENSE`).",
+    "Bug reports, ideas and pull requests are very welcome — by submitting a",
+    "contribution you grant the maintainer a perpetual, royalty-free license",
+    "to use, modify and distribute it as part of Wanderloop. Please don't",
+    "copy the code or design into other projects without permission.",
+    "",
+    "## Run it locally",
+    "",
+    "No build step, no dependencies. Either open `index.html` in a browser, or:",
+    "",
+    "```sh",
+    "python3 -m http.server 8000",
+    "# then visit http://localhost:8000",
+    "```",
+    "",
+    "## Before you open a PR",
+    "",
+    "- Run the in-page self-tests: **For developers → Run self-tests**",
+    "  (or `window.Wanderloop.runSelfTests()` in the console). All should pass.",
+    "- Test on a narrow phone width as well as desktop — no sideways scroll.",
+    "- Check the console is clean (no errors) on load, preview and export.",
+    "",
+    "## Ground rules",
+    "",
+    "- **Privacy first:** photos, music and EXIF must never leave the device.",
+    "  No uploads, no new trackers, no identifiers in metrics — anonymous",
+    "  event counts only, and new event names need a worker-allowlist update.",
+    "- **Zero external JS dependencies.** Vanilla JS + Canvas, single file.",
+    "  The only CDN is Google Fonts.",
+    "- **Escape user text** (titles, handles, imports, share links) — never",
+    "  inject it as raw HTML.",
+    "- **Accessibility:** labelled controls, visible focus, AA contrast,",
+    "  `prefers-reduced-motion` respected, alt text + dimensions on images.",
+    "- Keep the look: baby blue `#D9EEFB`, navy `#13294B`, pastel pink",
+    "  `#FFD1DC` / `#FF9EBB`, Montserrat, one clean route arc (no glow/halo).",
+    "",
+    "## Reporting bugs & ideas",
+    "",
+    "Use the issue templates (Bug report / Feature request). For bugs, include",
+    "your browser + device, what you expected, and steps to reproduce — a",
+    "screenshot or screen recording helps a lot. Please don't attach private",
+    "photos or route files you wouldn't share publicly.",
+    "",
+    "## Copyright / DMCA",
+    "",
+    "Open an issue with a link to or description of the material, what work it",
+    "infringes, and your contact details. Most content never leaves a visitor's",
+    "own device, so we may not host the material in question.",
+    ""
+  ].join("\n"),"text/markdown");
+  downloadText("bug_report.md",[
+    "---",
+    "name: Bug report",
+    "about: Something in Wanderloop isn't working",
+    'title: "[Bug] "',
+    "labels: bug",
+    "assignees: ''",
+    "---",
+    "",
+    "**What happened?**",
+    "<!-- A clear description of the bug. -->",
+    "",
+    "**What did you expect?**",
+    "",
+    "**Steps to reproduce**",
+    "1.",
+    "2.",
+    "3.",
+    "",
+    "**Browser / device**",
+    "<!-- e.g. Safari 18 on iPhone 16, Chrome 126 on Windows. -->",
+    "",
+    "**Route size (stops count only — no photos, please)**",
+    "",
+    "**Screenshot / recording**",
+    "<!-- Optional, but very helpful. -->",
+    ""
+  ].join("\n"),"text/markdown");
+  downloadText("feature_request.md",[
+    "---",
+    "name: Feature request",
+    "about: Suggest an idea for Wanderloop",
+    'title: "[Feature] "',
+    "labels: enhancement",
+    "assignees: ''",
+    "---",
+    "",
+    "**What would you like Wanderloop to do?**",
+    "",
+    "**Why — what trip or video does it help with?**",
+    "",
+    "**Anything similar you've seen elsewhere?**",
+    "<!-- Links welcome; please don't paste other sites' code or assets. -->",
+    "",
+    "**Willing to help test it?**",
+    "<!-- Yes / no — either is fine. -->",
+    ""
+  ].join("\n"),"text/markdown");
+  toast("CONTRIBUTING + issue templates downloaded — templates go in .github/ISSUE_TEMPLATE/ 💬");
+});
+document.getElementById("downloadChangelogBtn").addEventListener("click",function(){
+  downloadText("CHANGELOG.md",[
+    "# Changelog",
+    "",
+    "All notable changes to Wanderloop are documented here.",
+    "The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),",
+    "and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).",
+    "",
+    "## [Unreleased]",
+    "",
+    "## [1.0.0] - 2026-12-19",
+    "",
+    "First public release as **Wanderloop** — "+SITE_URL,
+    "",
+    "### Added",
+    "",
+    "- Turn a year of stops into a vertical map film: flat + 3D-globe maps,",
+    "  clean single route arc, polaroid photo pop-ups, gliding camera.",
+    "- 190+ searchable places, paste-a-route, flight-confirmation / .ics",
+    "  import, and route-from-photos (on-device EXIF GPS + smart pick).",
+    "- Export MP4/WebM or GIF at 540p-4K, 9:16 / 1:1 / 16:9, separate",
+    "  preview + download speeds, fit-to-length, export queue, poster frame.",
+    "- Themes (incl. colour-blind-safe), templates, custom colours/fonts,",
+    "  music + beat sync, sound effects, captions, share links, QR + embed.",
+    "- Privacy by design: photos, music and EXIF never leave the device;",
+    "  anonymous event counts only (no cookies or identifiers).",
+    "- Legal + launch pack: © footer, Terms / Privacy / Credits / DMCA,",
+    "  LICENSE (all rights reserved), branded 404, sitemap + robots,",
+    "  CONTRIBUTING + issue templates, anonymous client-error reporting.",
+    "",
+    "[Unreleased]: "+githubRepoUrl()+"/compare/v1.0.0...HEAD",
+    "[1.0.0]: "+githubRepoUrl()+"/releases/tag/v1.0.0",
+    ""
+  ].join("\n"),"text/markdown");
+  toast("CHANGELOG.md downloaded — tag v1.0.0 on GitHub with these notes 🏷️");
 });
 document.getElementById("deleteLocalBtn").addEventListener("click",function(){
   var removed=0;
