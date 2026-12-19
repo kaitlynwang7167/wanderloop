@@ -2,7 +2,7 @@
 
 A client-side web app that turns a year of travel into an animated "Travel Wrapped" video — gliding tilted map camera (or a spinning 3D globe), great-circle route arcs over real coastlines, polaroid photo pop-ups, and intro/outro stats — exportable for TikTok/Reels/YouTube. Everything runs in the browser: photos, music, and imported confirmations never leave the user's device.
 
-**Live demo:** _placeholder — replace with your GitHub Pages URL after deploy_ (also swap the `example.com` canonical/OG URLs in `index.html`).
+**Live demo:** https://kaitlynwang7167.github.io/wanderloop/
 
 ## Features
 - **EXIF auto-route** — drop in a batch of photos; a hand-rolled JPEG APP1/TIFF parser reads GPS + timestamps locally, clusters them by place/time, and builds the route for you (confirm-before-apply preview)
