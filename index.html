@@ -34,6 +34,9 @@
 {"@context":"https://schema.org","@type":"WebApplication","name":"Wanderloop","url":"https://kaitlynwang7167.github.io/wanderloop/","image":"https://kaitlynwang7167.github.io/wanderloop/assets/og-image.png","applicationCategory":"MultimediaApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Kaitlyn Wang"},"description":"Wanderloop turns your year of travel into a vertical map film in your browser — a travel wrapped-style year in review. Photos are never uploaded."}
 </script>
 <meta name="referrer" content="no-referrer" />
+<meta name="robots" content="index, follow" />
+<meta property="og:image:alt" content="Wanderloop — a pastel map with a dotted flight route and a photo polaroid" />
+<meta name="twitter:image:alt" content="Wanderloop — a pastel map with a dotted flight route and a photo polaroid" />
 <!-- Security: strict CSP. Inline script/style are required by the single-file
      design; everything else is locked down. connect-src allows https: so the
      optional user-configured accounts/gallery backend + metrics worker work.
@@ -419,7 +422,7 @@
           <li><b>Strict Content-Security-Policy</b> is set in the page (only Google Fonts + https APIs allowed; no objects, no form posts). HSTS / X-Content-Type-Options / frame rules need hosting headers — download the ready-made <b>_headers</b> file below for Cloudflare Pages/Netlify. Serve over HTTPS only.</li>
           <li><b>XSS hardening:</b> all user text (titles, handles, captions, imports, gallery, share links) is escaped or set via textContent; share links are schema-validated with size/stop/coordinate caps before use.</li>
           <li><b>Upload validation:</b> image/audio/calendar/JSON files are type- and size-checked and decoded in-browser; oversized or unreadable files are rejected with a friendly error.</li>
-          <li><b>Anonymous metrics only:</b> event counts (views, routes, exports, shares…) with no cookies, no identifiers, no route/photo data. The accounts backend code includes rate limiting, input validation and a CORS allowlist you must set to your domain.</li>
+          <li><b>Anonymous metrics only:</b> event counts (views, routes, exports, shares…) with no cookies, no identifiers, no route/photo data. If the page hits an uncaught error, one capped <code>client_error</code> event also sends a sanitised, truncated error message (URLs, emails, quoted text and long tokens stripped) so bugs can be fixed — see the Privacy note. The accounts backend code includes rate limiting, input validation and a CORS allowlist you must set to your domain.</li>
           <li><b>Zero external JS dependencies</b> — nothing to supply-chain-attack. The only CDN is Google Fonts CSS; if you self-host, you can pin it with Subresource Integrity or self-host the font files.</li>
           <li><b>Abuse throttles:</b> share/export actions are client-side throttled; real enforcement lives in the backend worker (per-IP rate limits + pending-approval gallery moderation).</li>
         </ul>
@@ -442,9 +445,43 @@
           <button class="btn ghost" id="downloadTypesBtn">⬇ tsconfig + types</button>
           <button class="btn ghost" id="downloadLicenseBtn">⬇ LICENSE (all rights reserved)</button>
         </div>
+        <p class="hint" style="margin-top:14px"><b>Launch pack (v1.0.0)</b> — ready-made repo files, generated from the live site URL. Drop each file in the repo root (issue templates go in <code>.github/ISSUE_TEMPLATE/</code>). If your browser asks, allow multiple downloads.</p>
+        <div class="route-actions" style="margin-top:8px">
+          <button class="btn ghost" id="download404Btn">⬇ 404.html (branded)</button>
+          <button class="btn ghost" id="downloadSeoBtn">⬇ sitemap.xml + robots.txt</button>
+          <button class="btn ghost" id="downloadContribBtn">⬇ CONTRIBUTING + issue templates</button>
+          <button class="btn ghost" id="downloadChangelogBtn">⬇ CHANGELOG.md (v1.0.0)</button>
+        </div>
+        <details class="dev-details">
+          <summary>Changelog — v1.0.0 release notes</summary>
+          <div class="legal-body">
+            <p><b>v1.0.0 · 2026-12-19</b> — first public release as <b>Wanderloop</b>.</p>
+            <ul>
+              <li>Turn a year of stops into a vertical map film: flat + 3D-globe maps, clean single route arc, polaroid photo pop-ups, gliding camera.</li>
+              <li>190+ searchable places, paste-a-route, flight-confirmation / .ics import, and route-from-photos (on-device EXIF).</li>
+              <li>Export MP4/WebM or GIF at 540p–4K, 9:16 / 1:1 / 16:9, separate preview + download speeds, fit-to-length, export queue, poster frame.</li>
+              <li>Themes (incl. colour-blind-safe), templates, custom colours/fonts, music + beat sync, sound effects, captions, share links, QR + embed.</li>
+              <li>Privacy by design: photos, music and EXIF never leave the device; anonymous event counts only.</li>
+              <li>Legal + launch: © footer, Terms / Privacy / Credits / DMCA, LICENSE, branded 404, sitemap + robots, CONTRIBUTING + issue templates.</li>
+            </ul>
+            <p>Tag it on GitHub as <code>v1.0.0</code> and paste these notes into the release — the CHANGELOG.md download has the same text in Keep-a-Changelog format.</p>
+          </div>
+        </details>
+        <details class="dev-details">
+          <summary>Lighthouse — scores &amp; checklist</summary>
+          <div class="lh-scores" aria-label="Lighthouse score placeholders">
+            <div class="lh-score"><b>— / 100</b><span>Performance</span></div>
+            <div class="lh-score"><b>— / 100</b><span>Accessibility</span></div>
+            <div class="lh-score"><b>— / 100</b><span>Best practices</span></div>
+            <div class="lh-score"><b>— / 100</b><span>SEO</span></div>
+          </div>
+          <p class="hint">Placeholders on purpose — run Lighthouse on the live URL (Chrome DevTools → Lighthouse, mobile + desktop, incognito), then replace the dashes with your real scores and note the date + device. Target ≥ 90 in each. Already in place: viewport + meta description, canonical + Open Graph / Twitter tags with <b>absolute</b> URLs, <code>preconnect</code> to Google Fonts with <code>display=swap</code>, alt text / aria labels on controls and photos, explicit image dimensions (no layout shift), AA-contrast body text, HTTPS, theme colour + installable manifest. Still worth doing at the host: gzip/brotli, long cache headers for icons/OG image, and re-auditing after any big feature lands.</p>
+        </details>
+        <p class="hint"><b>README visuals:</b> put a screenshot or short GIF at the very top of the repo README — recruiters skim. Easiest: export a poster frame (or screen-record ~10s of the demo route at 2×), save as <code>assets/readme-hero.png</code> / <code>.gif</code> (keep GIFs under ~5&nbsp;MB), and reference it under the title with alt text like “Wanderloop preview — pastel map, dotted route, photo polaroid”. Reuse the same image as the repo social-preview (Settings → Social preview) so shared links look finished.</p>
+        <p class="hint"><b>Error monitoring:</b> uncaught errors now show a friendly toast and send one anonymous <code>client_error</code> metrics event (sanitised, truncated message only — no route, photo, name or identifier data; capped per visit). Add <code>client_error</code> to the metrics worker allowlist on the same redeploy as the 7 funnel events below, or the worker will drop it.</p>
         <p class="hint"><b>License:</b> © 2026 Kaitlyn Wang. All rights reserved — the site and its code may not be copied, redistributed, or reused without permission. To switch to open source later, replace the repo <code>LICENSE</code> file with the MIT license text (keeping the © line), update the footer and Credits note to say “MIT”, and note that MIT applies from that commit onward — it can't retroactively un-reserve earlier copies, and it doesn't cover your name/branding or user content.</p>
         <div class="dev-results" id="devResults" aria-live="polite"></div>
-        <p class="hint"><b>Metrics allowlist:</b> the page now sends 7 newer funnel events — <code>share_clicked</code>, <code>template_used</code>, <code>globe_used</code>, <code>challenge_created</code>, <code>qr_created</code>, <code>embed_copied</code>, <code>gallery_submitted</code>. They are already in the repo copy of the metrics worker, but the <b>live worker needs a redeploy</b> with that allowlist or it will drop them and the dashboard funnel stays at zero for those rows.</p>
+        <p class="hint"><b>Metrics allowlist:</b> the page now sends 7 newer funnel events plus <code>client_error</code> — <code>share_clicked</code>, <code>template_used</code>, <code>globe_used</code>, <code>challenge_created</code>, <code>qr_created</code>, <code>embed_copied</code>, <code>gallery_submitted</code>. They are already in the repo copy of the metrics worker, but the <b>live worker needs a redeploy</b> with that allowlist or it will drop them and the dashboard funnel stays at zero for those rows.</p>
         <p class="hint">Performance: fixed-resolution canvas (no runaway device-pixel-ratio), land-ring viewport culling, rendering pauses when the tab is hidden, heavy panels initialise lazily, and photos are downscaled before use. Lighthouse checklist: serve over HTTPS with gzip/brotli, cache the HTML + icons, keep the font subset, and audit in an incognito window.</p>
       </div>
 
@@ -466,7 +503,7 @@
     Shortcuts: <kbd>Space</kbd> play / pause · <kbd>←</kbd><kbd>→</kbd> scrub · <kbd>R</kbd> restart · <kbd>Ctrl/⌘ Z</kbd> undo · <kbd>[</kbd><kbd>]</kbd> prev / next stop · <kbd>-</kbd><kbd>+</kbd> preview speed<br>
     Built with vanilla JavaScript + HTML5 Canvas · photos and music never leave your device<br>
     Share links encode the route in the URL · autosave keeps your route in this browser · import parses confirmations &amp; .ics locally<br>
-    <span class="metrics-note">Made with Wanderloop · Metrics are anonymous counts only — no cookies, photos, or route details.</span><br>
+    <span class="metrics-note">Made with Wanderloop · Metrics are anonymous counts only — no cookies, photos, or route details (plus sanitised error messages if the page breaks; see Privacy).</span><br>
     <a id="feedbackFooterLink" href="https://github.com/kaitlynwang7167/wanderloop/issues/new" target="_blank" rel="noopener">💬 Feedback / report a bug on GitHub</a>
     · <button class="footer-btn" id="copyFeedbackBtn" type="button">Copy feedback template</button><br>
     <span class="legal-line">© 2026 Kaitlyn Wang. All rights reserved.</span><br>
@@ -505,6 +542,7 @@
     <div class="sub" style="font-size:13.5px;line-height:1.65">
       <p><b>Your photos, music and photo locations (EXIF) are processed only in your browser</b> and are never uploaded by this page. Share links contain stops/dates/settings only — never photos.</p>
       <p><b>Anonymous counts:</b> the maker counts events (page views, routes started, stops/photos added, exports, shares, template/globe use) on their own counter. No cookies, no accounts, no identifiers, no cities or routes are sent, so counts are totals, not people.</p>
+      <p><b>Error reports:</b> if the page hits an uncaught error, it may send one <code>client_error</code> event (capped and de-duplicated per visit) containing only the error kind and a sanitised, truncated error message — URLs, email addresses, quoted text and long tokens are stripped before sending, and no route, photo, name or handle data is included.</p>
       <p><b>Local storage:</b> autosave, saved trips, tour-seen flag, stats key and backend URL live in this browser's localStorage. “Delete all local data” in Security &amp; privacy removes them.</p>
       <p><b>Optional cloud:</b> if you configure an accounts backend and sign in, your email and trip routes (not photos) sync to that backend, which the site owner operates. Gallery submissions are pending until approved.</p>
       <p><b>Third parties:</b> Google Fonts serves the typefaces. Nothing else is loaded.</p>
