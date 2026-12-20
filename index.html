@@ -409,9 +409,20 @@
         </div>
         <div class="route-actions" style="margin-top:10px">
           <button class="btn ghost" id="cloudSyncBtn">☁ Sync my trips</button>
+          <button class="btn ghost" id="cloudHealthBtn">Test backend</button>
           <button class="btn ghost" id="downloadWorkerBtn">⬇ accounts-worker.js (backend + D1 schema)</button>
         </div>
+        <div class="sync-status" id="syncStatus" aria-live="polite">
+          <span class="sync-dot" id="syncDot" aria-hidden="true"></span>
+          <span id="syncStatusText">Local mode</span>
+          <span class="sync-meta" id="syncMeta"></span>
+        </div>
+        <div class="route-actions" style="margin-top:8px">
+          <button class="btn ghost" id="cloudRetryBtn" disabled>↻ Retry queued</button>
+          <button class="btn ghost" id="cloudClearQueueBtn" disabled>Clear queue</button>
+        </div>
         <p class="hint" id="cloudStatus">Local mode — trips are saved in this browser only. Deploy the worker (instructions are at the top of the file), paste its URL above, then sign in to sync.</p>
+        <p class="hint"><b>Resilient by design:</b> reads and trip/gallery writes retry up to 3× with exponential backoff + jitter (12s timeout, honours <code>Retry-After</code>). If you're offline or the backend is down, trip pushes and gallery submissions wait in an on-device queue and flush automatically when you reconnect or sign in — deduped by id, so retries can't create duplicates. Sign-in itself is never queued and passwords are never stored.</p>
       </div>
 
       <div class="panel" id="securityPanel">
@@ -419,7 +430,7 @@
         <p class="sub">What protects you and your visitors — and the honest limits of a static page.</p>
         <ul class="sec-list">
           <li><b>Photos, music &amp; EXIF never leave your device.</b> Parsing, beat detection and rendering are all in-browser; exported videos are re-encoded from canvas, so photo metadata (GPS EXIF) is stripped. Photos are re-encoded on import for the same reason.</li>
-          <li><b>Strict Content-Security-Policy</b> is set in the page (only Google Fonts + https APIs allowed; no objects, no form posts). HSTS / X-Content-Type-Options / frame rules need hosting headers — download the ready-made <b>_headers</b> file below for Cloudflare Pages/Netlify. Serve over HTTPS only.</li>
+          <li><b>Strict Content-Security-Policy</b> is set in the page (only Google Fonts + https APIs allowed; no objects, no form posts). HSTS / X-Content-Type-Options / frame rules need hosting headers — download the ready-made <b>_headers</b> file below (security + cache rules) for Cloudflare Pages. Serve over HTTPS only.</li>
           <li><b>XSS hardening:</b> all user text (titles, handles, captions, imports, gallery, share links) is escaped or set via textContent; share links are schema-validated with size/stop/coordinate caps before use.</li>
           <li><b>Upload validation:</b> image/audio/calendar/JSON files are type- and size-checked and decoded in-browser; oversized or unreadable files are rejected with a friendly error.</li>
           <li><b>Anonymous metrics only:</b> event counts (views, routes, exports, shares…) with no cookies, no identifiers, no route/photo data. If the page hits an uncaught error, one capped <code>client_error</code> event also sends a sanitised, truncated error message (URLs, emails, quoted text and long tokens stripped) so bugs can be fixed — see the Privacy note. The accounts backend code includes rate limiting, input validation and a CORS allowlist you must set to your domain.</li>
@@ -433,7 +444,7 @@
           <button class="btn ghost" id="downloadHeadersBtn">⬇ _headers (hosting security)</button>
           <button class="btn ghost" id="deleteLocalBtn">🗑 Delete all local data</button>
         </div>
-        <p class="hint">Delete removes autosave, library, profiles, stats key and backend settings from this browser. It cannot delete anything already synced to your backend — use the worker's account-delete endpoint for that.</p>
+        <p class="hint">Delete removes autosave, library, profiles, stats key, backend settings and the offline sync queue from this browser. It cannot delete anything already synced to your backend — use the worker's account-delete endpoint for that.</p>
       </div>
 
       <div class="panel" id="devPanel">
@@ -475,19 +486,67 @@
             <div class="lh-score"><b>— / 100</b><span>Best practices</span></div>
             <div class="lh-score"><b>— / 100</b><span>SEO</span></div>
           </div>
-          <p class="hint">Placeholders on purpose — run Lighthouse on the live URL (Chrome DevTools → Lighthouse, mobile + desktop, incognito), then replace the dashes with your real scores and note the date + device. Target ≥ 90 in each. Already in place: viewport + meta description, canonical + Open Graph / Twitter tags with <b>absolute</b> URLs, <code>preconnect</code> to Google Fonts with <code>display=swap</code>, alt text / aria labels on controls and photos, explicit image dimensions (no layout shift), AA-contrast body text, HTTPS, theme colour + installable manifest. Still worth doing at the host: gzip/brotli, long cache headers for icons/OG image, and re-auditing after any big feature lands.</p>
+          <p class="hint">Placeholders on purpose — run Lighthouse on the live URL (Chrome DevTools → Lighthouse, mobile + desktop, incognito), then replace the dashes with your real scores and note the date + device. Target ≥ 90 in each. Already in place: viewport + meta description, canonical + Open Graph / Twitter tags with <b>absolute</b> URLs, <code>preconnect</code> to Google Fonts with <code>display=swap</code>, alt text / aria labels on controls and photos, explicit image dimensions (no layout shift), AA-contrast body text, HTTPS, theme colour + installable manifest. The CI/CD pack in Scale &amp; systems below turns these targets into a Lighthouse budget that fails the build, and the performance panel there shows this device's real numbers right now.</p>
         </details>
         <p class="hint"><b>README visuals:</b> put a screenshot or short GIF at the very top of the repo README — recruiters skim. Easiest: export a poster frame (or screen-record ~10s of the demo route at 2×), save as <code>assets/readme-hero.png</code> / <code>.gif</code> (keep GIFs under ~5&nbsp;MB), and reference it under the title with alt text like “Wanderloop preview — pastel map, dotted route, photo polaroid”. Reuse the same image as the repo social-preview (Settings → Social preview) so shared links look finished.</p>
-        <p class="hint"><b>Error monitoring:</b> uncaught errors now show a friendly toast and send one anonymous <code>client_error</code> metrics event (sanitised, truncated message only — no route, photo, name or identifier data; capped per visit). Add <code>client_error</code> to the metrics worker allowlist on the same redeploy as the 7 funnel events below, or the worker will drop it.</p>
+        <p class="hint"><b>Error monitoring:</b> uncaught errors now show a friendly toast and send one anonymous <code>client_error</code> metrics event (sanitised, truncated message only — no route, photo, name or identifier data; capped per visit). <code>client_error</code> is in the live metrics worker allowlist (redeployed Dec 20, 2026), so the dashboard error rate below is real.</p>
         <p class="hint"><b>License:</b> © 2026 Kaitlyn Wang. All rights reserved — the site and its code may not be copied, redistributed, or reused without permission. To switch to open source later, replace the repo <code>LICENSE</code> file with the MIT license text (keeping the © line), update the footer and Credits note to say “MIT”, and note that MIT applies from that commit onward — it can't retroactively un-reserve earlier copies, and it doesn't cover your name/branding or user content.</p>
         <div class="dev-results" id="devResults" aria-live="polite"></div>
-        <p class="hint"><b>Metrics allowlist:</b> the page now sends 7 newer funnel events plus <code>client_error</code> — <code>share_clicked</code>, <code>template_used</code>, <code>globe_used</code>, <code>challenge_created</code>, <code>qr_created</code>, <code>embed_copied</code>, <code>gallery_submitted</code>. They are already in the repo copy of the metrics worker, but the <b>live worker needs a redeploy</b> with that allowlist or it will drop them and the dashboard funnel stays at zero for those rows.</p>
+        <p class="hint"><b>Metrics allowlist:</b> the page sends 13 events — <code>page_view</code>, <code>route_started</code>, <code>stop_added</code>, <code>photo_added</code>, <code>video_exported</code>, <code>share_clicked</code>, <code>template_used</code>, <code>globe_used</code>, <code>challenge_created</code>, <code>qr_created</code>, <code>embed_copied</code>, <code>gallery_submitted</code> and <code>client_error</code> — all confirmed live in the metrics worker allowlist (Dec 20, 2026), so every funnel row in the dashboard can fill in.</p>
         <p class="hint">Performance: fixed-resolution canvas (no runaway device-pixel-ratio), land-ring viewport culling, rendering pauses when the tab is hidden, heavy panels initialise lazily, and photos are downscaled before use. Lighthouse checklist: serve over HTTPS with gzip/brotli, cache the HTML + icons, keep the font subset, and audit in an incognito window.</p>
+      </div>
+
+      <div class="panel" id="systemsPanel">
+        <h2>Scale &amp; systems<span class="dot">.</span></h2>
+        <p class="sub">How Wanderloop handles a lot of users: the film renders on each visitor's device, the page is a static file an edge CDN can cache worldwide, and the only servers are tiny Cloudflare Workers. Diagram = target architecture; what's live today is marked on each box. Marginal cost per extra user ≈ $0 — that's the design, not an accident.</p>
+        <div class="arch-flow" aria-label="Architecture: browser renders, edge CDN serves, workers handle accounts and metrics">
+          <div class="arch-node hot"><b>Browser · live</b>Canvas render, export, photos — all on-device</div>
+          <span class="arch-arrow" aria-hidden="true">→</span>
+          <div class="arch-node"><b>Edge CDN · target</b>GitHub Pages today → Cloudflare Pages (pack in 1)</div>
+          <span class="arch-arrow" aria-hidden="true">→</span>
+          <div class="arch-node"><b>Workers</b>Metrics counter live · accounts API optional</div>
+          <span class="arch-arrow" aria-hidden="true">→</span>
+          <div class="arch-node"><b>KV live · D1 optional</b>Event counts (KV) · trips + gallery if accounts deployed</div>
+        </div>
+
+        <h3 class="sys-sub"><span class="sys-num">1</span>Edge deploy — Cloudflare Pages</h3>
+        <p class="hint">Deploy pack for moving off GitHub Pages: <b>_headers</b> (HSTS, CSP-adjacent hardening, HTML revalidates so updates land instantly, <code>/assets/*</code> cached immutably for a year), <b>wrangler.toml</b>, and <b>DEPLOY.md</b> (Pages setup, custom domain, header verification, rollback, and the scaling bottlenecks in order). Nothing deploys from this button — it downloads the files for the repo.</p>
+        <div class="route-actions">
+          <button class="btn peach" id="downloadDeployPackBtn">⬇ Cloudflare Pages deploy pack</button>
+          <button class="btn ghost" id="downloadWranglerBtn">⬇ wrangler.toml only</button>
+        </div>
+
+        <h3 class="sys-sub"><span class="sys-num">2</span>Accounts backend client</h3>
+        <p class="hint" id="systemsSyncHint">Retry with backoff, an offline queue, and a live sync status now live in the Cloud account panel above. Current state: <b id="systemsSyncState">local mode</b>.</p>
+        <div class="route-actions">
+          <button class="btn ghost" id="jumpCloudBtn">Go to Cloud account ↑</button>
+        </div>
+
+        <h3 class="sys-sub"><span class="sys-num">3</span>Observability</h3>
+        <p class="hint">The stats dashboard now reads like a product funnel: page views → routes → exports → shares with step + overall conversion, a <code>client_error</code> rate per 1,000 views with a health verdict, 7-day vs prior-7-day trends, and export sizes. Anonymous counts only — no cookies, no identifiers.</p>
+        <div class="route-actions">
+          <button class="btn peach" id="openStatsBtn2">📊 Open observability dashboard</button>
+        </div>
+
+        <h3 class="sys-sub"><span class="sys-num">4</span>CI/CD + Lighthouse budget</h3>
+        <p class="hint">A GitHub Actions pipeline that syntax-checks the inline script, runs Lighthouse CI against a budget (performance ≥ 80, accessibility / best-practices / SEO ≥ 90, CLS ≤ 0.1), and — on merge to <code>main</code> only — deploys to Cloudflare Pages. Needs two repo secrets (<code>CLOUDFLARE_API_TOKEN</code>, <code>CLOUDFLARE_ACCOUNT_ID</code>); pick this <i>or</i> Pages' built-in Git integration, not both, or you'll deploy twice.</p>
+        <div class="route-actions">
+          <button class="btn peach" id="downloadCiPackBtn">⬇ deploy.yml + lighthouserc.json</button>
+        </div>
+
+        <h3 class="sys-sub"><span class="sys-num">5</span>Performance, measured on this device</h3>
+        <p class="hint">Real numbers from this page load (Navigation / Paint / Longtask timing) plus a live canvas frame-render measurement — not lab scores. Budgets: LCP ≤ 2.5s, CLS ≤ 0.1, frame ≤ 16.7ms for 60fps. Safari reports fewer metrics; missing ones show “—”.</p>
+        <div class="perf-grid" id="perfGrid" aria-live="polite"></div>
+        <div class="route-actions">
+          <button class="btn ghost" id="perfRefreshBtn">↻ Measure again</button>
+          <button class="btn ghost" id="perfCopyBtn">Copy performance report</button>
+        </div>
+        <p class="hint" id="perfNote"></p>
       </div>
 
       <div class="panel">
         <h2>Stats &amp; app<span class="dot">.</span></h2>
-        <p class="sub">Owner dashboard for the anonymous usage counter (page views, routes started, exports), plus install/offline options. The dashboard key is only stored in your browser when you enter it.</p>
+        <p class="sub">Owner observability dashboard for the anonymous usage counter (funnel conversion, client-error rate, 7-day trends, exports), plus install/offline options. The dashboard key is only stored in your browser when you enter it.</p>
         <div class="route-actions">
           <button class="btn peach" id="openStatsBtn">📊 Open stats dashboard</button>
           <button class="btn ghost" id="installBtn">Install app</button>
@@ -517,7 +576,7 @@
 <div class="modal-back" id="statsModal" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
   <div class="modal">
     <h2 id="statsTitle">Stats dashboard<span style="color:var(--peach-deep)">.</span></h2>
-    <p class="sub">Anonymous counts from your Cloudflare counter — totals, the last 30 days, and export sizes. Enter your dashboard key once; it is saved only in this browser, never in the page.</p>
+    <p class="sub">Anonymous counts from your Cloudflare counter — funnel conversion, client-error health, 7-day trends, the last 30 days, and export sizes. Enter your dashboard key once; it is saved only in this browser, never in the page.</p>
     <div class="link-row">
       <input id="statsKeyInput" type="password" placeholder="Dashboard key" autocomplete="off" aria-label="Dashboard key" style="min-width:180px">
       <button class="btn peach" id="statsFetchBtn">Load stats</button>
@@ -526,13 +585,21 @@
     <div class="dash-error" id="statsError"></div>
     <div id="statsBody" style="display:none">
       <div class="dash-totals" id="statsTotals"></div>
-      <label class="field">Last 30 days</label>
+      <label class="field">Health — client errors</label>
+      <div id="statsHealth"></div>
+      <label class="field" style="margin-top:16px">Last 30 days</label>
       <canvas class="dash-chart" id="statsChart" width="640" height="190" aria-label="Bar chart of events per day"></canvas>
       <div class="legend" id="statsLegend"></div>
-      <label class="field" style="margin-top:16px">Funnel</label>
+      <label class="field" style="margin-top:16px">Trends — last 7 days vs the 7 before</label>
+      <div id="statsTrends"></div>
+      <label class="field" style="margin-top:16px">Funnel conversion</label>
       <div id="statsFunnel"></div>
       <label class="field" style="margin-top:16px">Exports by size</label>
       <div id="statsResolutions"></div>
+      <div class="route-actions" style="margin-top:16px">
+        <button class="btn ghost" id="statsCopyBtn">Copy summary</button>
+        <button class="btn ghost" id="statsDownloadBtn">⬇ Stats JSON</button>
+      </div>
     </div>
   </div>
 </div>
@@ -543,7 +610,7 @@
       <p><b>Your photos, music and photo locations (EXIF) are processed only in your browser</b> and are never uploaded by this page. Share links contain stops/dates/settings only — never photos.</p>
       <p><b>Anonymous counts:</b> the maker counts events (page views, routes started, stops/photos added, exports, shares, template/globe use) on their own counter. No cookies, no accounts, no identifiers, no cities or routes are sent, so counts are totals, not people.</p>
       <p><b>Error reports:</b> if the page hits an uncaught error, it may send one <code>client_error</code> event (capped and de-duplicated per visit) containing only the error kind and a sanitised, truncated error message — URLs, email addresses, quoted text and long tokens are stripped before sending, and no route, photo, name or handle data is included.</p>
-      <p><b>Local storage:</b> autosave, saved trips, tour-seen flag, stats key and backend URL live in this browser's localStorage. “Delete all local data” in Security &amp; privacy removes them.</p>
+      <p><b>Local storage:</b> autosave, saved trips, tour-seen flag, stats key, backend URL and any queued cloud sync items (trip routes / gallery submissions waiting to send) live in this browser's localStorage. “Delete all local data” in Security &amp; privacy removes them.</p>
       <p><b>Optional cloud:</b> if you configure an accounts backend and sign in, your email and trip routes (not photos) sync to that backend, which the site owner operates. Gallery submissions are pending until approved.</p>
       <p><b>Third parties:</b> Google Fonts serves the typefaces. Nothing else is loaded.</p>
       <p>See also the <button class="footer-btn" id="privacyTermsBtn" type="button">Terms of use</button> — including that you must own or have permission for the photos and music you add.</p>
@@ -806,7 +873,11 @@ export default {
       const shareLink=clean(body.shareLink,4000);
       const routeJson=JSON.stringify(body.route||{});
       if(!title||routeJson.length>100000) return json({error:"invalid submission"},400,origin);
-      const id=crypto.randomUUID();
+      // Client-supplied id makes retries idempotent: the offline queue can
+      // safely re-send after a lost response without duplicating the row.
+      const id=clean(body.id,64)||crypto.randomUUID();
+      const dupe=await env.DB.prepare("SELECT id,status FROM gallery WHERE id=? AND user_id=?").bind(id,me.sub).first();
+      if(dupe) return json({ok:true,id,status:dupe.status,duplicate:true},200,origin);
       await env.DB.prepare("INSERT INTO gallery(id,user_id,title,caption,share_link,route_json,status,created_at) VALUES(?,?,?,?,?,?,?,?)")
         .bind(id,me.sub,title,caption,shareLink,routeJson,"pending",Date.now()).run();
       return json({ok:true,id,status:"pending"},201,origin);
