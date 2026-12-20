@@ -3010,17 +3010,37 @@ document.getElementById("statsFetchBtn").addEventListener("click",function(){
     })
     .then(function(){ btn.disabled=false; btn.textContent="Load stats"; });
 });
+var lastStatsData=null;
+function funnelRate(numer,denom){
+  return denom?Math.round((numer||0)/denom*1000)/10:null; /* one decimal */
+}
 function renderStatsDashboard(data){
+  lastStatsData=data;
   var totals=data.totals||{}, days=data.days||{};
   var labels={ page_view:"Page views",route_started:"Routes started",stop_added:"Stops added",
                photo_added:"Photos added",video_exported:"Videos exported",
                share_clicked:"Share clicks",template_used:"Templates used",globe_used:"Globe used",
-               challenge_created:"Challenge cards",qr_created:"QR codes" };
-  var colors={ page_view:"#B7DDF6",route_started:"#FF9EBB",video_exported:"#13294B" };
+               challenge_created:"Challenge cards",qr_created:"QR codes",
+               embed_copied:"Embeds copied",gallery_submitted:"Gallery submissions",
+               client_error:"Client errors" };
+  var colors={ page_view:"#B7DDF6",route_started:"#FF9EBB",video_exported:"#13294B",client_error:"#D64545" };
+  var errRate=funnelRate(totals.client_error,totals.page_view);
   document.getElementById("statsTotals").innerHTML=Object.keys(labels).map(function(k){
     return '<div class="stat"><b>'+(totals[k]||0).toLocaleString()+'</b><span>'+labels[k]+'</span></div>';
   }).join("")+(totals.route_started
     ? '<div class="stat"><b>'+Math.round((totals.video_exported||0)/totals.route_started*100)+'%</b><span>Route → export</span></div>' : "");
+  /* health: client_error rate per view, with a plain-English verdict */
+  var per1k=totals.page_view?Math.round((totals.client_error||0)/totals.page_view*1000*10)/10:null;
+  var verdict=errRate===null?["na","No page views yet — rate needs a denominator"]
+    :errRate<0.5?["pass","Healthy — under 0.5% of views hit an error"]
+    :errRate<2?["watch","Watch — 0.5–2% of views hit an error; check recent deploys"]
+    :["bad","Investigate — over 2% of views hit an error"];
+  document.getElementById("statsHealth").innerHTML=
+    '<div class="sync-status" style="margin-top:8px"><span class="verdict '+verdict[0]+'">'
+    +(errRate===null?"—":errRate+"%")+'</span><span>'+verdict[1]+'</span>'
+    +'<span class="sync-meta">'+(per1k===null?"":per1k+" errors / 1,000 views · ")
+    +(totals.client_error||0).toLocaleString()+" errors total</span></div>"
+    +'<p class="hint">One capped, sanitised <code>client_error</code> per affected visit — so this is roughly “share of visits that broke”, not raw exception volume.</p>';
   /* 30-day stacked bars */
   var dates=Object.keys(days).sort();
   var chart=document.getElementById("statsChart"), c=chart.getContext("2d");
@@ -3055,21 +3075,47 @@ function renderStatsDashboard(data){
   document.getElementById("statsLegend").innerHTML=series.map(function(k){
     return '<span><i style="background:'+colors[k]+'"></i>'+labels[k]+'</span>';
   }).join("");
-  /* funnel conversion */
-  function pct(a,b){ return b?Math.round((a||0)/b*100)+"%":"—"; }
-  var funnel=[
-    ["Page views → routes started",totals.page_view,totals.route_started],
-    ["Routes started → videos exported",totals.route_started,totals.video_exported],
-    ["Routes started → share clicks",totals.route_started,totals.share_clicked],
-    ["Page views → templates used",totals.page_view,totals.template_used],
-    ["Page views → globe used",totals.page_view,totals.globe_used]
-  ];
-  document.getElementById("statsFunnel").innerHTML=funnel.map(function(row){
-    var rate=row[1]?clamp((row[2]||0)/row[1]*100,0,100):0;
-    return '<div class="bar-row"><span>'+esc(row[0])+'</span>'
-      +'<div class="bar-track"><div class="bar-fill" style="width:'+Math.round(rate)+'%"></div></div>'
-      +'<span style="text-align:right">'+pct(row[2],row[1])+'</span></div>';
-  }).join("")+'<p class="hint">New event names must be added to your metrics worker allowlist, or the worker drops them and these stay at zero.</p>';
+  /* trends: last 7 recorded days vs the 7 before them */
+  function sumDays(list,key){
+    return list.reduce(function(a,d){ return a+((days[d]||{})[key]||0); },0);
+  }
+  var last7=dates.slice(-7), prev7=dates.slice(-14,-7);
+  var trendKeys=["page_view","route_started","video_exported","share_clicked","client_error"];
+  document.getElementById("statsTrends").innerHTML=trendKeys.map(function(k){
+    var cur=sumDays(last7,k), prev=sumDays(prev7,k);
+    var delta=prev?Math.round((cur-prev)/prev*100):null;
+    var cls=delta===null||delta===0?"trend-flat"
+      :(k==="client_error"?delta<0:delta>0)?"trend-up":"trend-down";
+    var arrow=delta===null?"—":delta>0?"▲ "+delta+"%":delta<0?"▼ "+Math.abs(delta)+"%":"● 0%";
+    return '<div class="funnel-row"><span>'+labels[k]+'</span>'
+      +'<span style="font-weight:700;color:var(--muted)">'+prev.toLocaleString()+' → '+cur.toLocaleString()+'</span>'
+      +'<span class="funnel-num '+cls+'">'+arrow+'</span></div>';
+  }).join("")+'<p class="hint">'+(prev7.length<7
+    ?"Only "+dates.length+" day(s) of history so far — trends firm up after two full weeks."
+    :"Green = moving the right way (for client errors, down is good).")+'</p>';
+  /* funnel: main chain with step + overall conversion, then side features */
+  function funnelRow(label,denom,numer,overallBase){
+    var rate=funnelRate(numer,denom);
+    var overall=overallBase?funnelRate(numer,overallBase):null;
+    return '<div class="funnel-row"><span>'+esc(label)+'</span>'
+      +'<div class="bar-track"><div class="bar-fill" style="width:'
+      +Math.round(clamp(rate||0,0,100))+'%"></div></div>'
+      +'<span class="funnel-num">'+(rate===null?"—":rate+"%")
+      +'<small>'+(numer||0).toLocaleString()+" of "+(denom||0).toLocaleString()
+      +(overall!==null?" · "+overall+"% of views":"")+'</small></span></div>';
+  }
+  document.getElementById("statsFunnel").innerHTML=
+    funnelRow("Page views → routes started",totals.page_view,totals.route_started,null)
+    +funnelRow("Routes started → videos exported",totals.route_started,totals.video_exported,totals.page_view)
+    +funnelRow("Videos exported → share clicks",totals.video_exported,totals.share_clicked,totals.page_view)
+    +funnelRow("Routes started → stops added",totals.route_started,totals.stop_added,null)
+    +funnelRow("Page views → templates used",totals.page_view,totals.template_used,null)
+    +funnelRow("Page views → globe used",totals.page_view,totals.globe_used,null)
+    +funnelRow("Page views → challenge cards",totals.page_view,totals.challenge_created,null)
+    +funnelRow("Page views → QR codes",totals.page_view,totals.qr_created,null)
+    +funnelRow("Page views → embeds copied",totals.page_view,totals.embed_copied,null)
+    +funnelRow("Routes started → gallery submissions",totals.route_started,totals.gallery_submitted,null)
+    +'<p class="hint">Counts are events, not people — one visitor can start several routes or export twice, so a step can read over 100% in a busy week. All 13 event names are live in the worker allowlist.</p>';
   /* export sizes */
   var resKeys=Object.keys(totals).filter(function(k){ return k.indexOf("export_")===0; });
   var known=["540","720","1080","2160"];
@@ -3085,6 +3131,32 @@ function renderStatsDashboard(data){
   document.getElementById("statsBody").style.display="";
   statsError("");
 }
+document.getElementById("statsCopyBtn").addEventListener("click",function(){
+  if(!lastStatsData) return;
+  var t=lastStatsData.totals||{};
+  function line(label,numer,denom){
+    var r=funnelRate(numer,denom);
+    return "- "+label+": "+(numer||0).toLocaleString()
+      +(r===null?"":" ("+r+"% of "+(denom||0).toLocaleString()+")");
+  }
+  var text=["Wanderloop stats — "+new Date().toISOString().slice(0,10),
+    line("Page views",t.page_view,null),
+    line("Routes started",t.route_started,t.page_view),
+    line("Videos exported",t.video_exported,t.route_started),
+    line("Share clicks",t.share_clicked,t.video_exported),
+    line("Client errors",t.client_error,t.page_view),
+    "- Error rate: "+(funnelRate(t.client_error,t.page_view)===null?"—":funnelRate(t.client_error,t.page_view)+"% of views")
+  ].join("\n");
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+    navigator.clipboard.writeText(text).then(function(){ toast("Stats summary copied 📊"); });
+  else toast("Clipboard unavailable in this browser");
+});
+document.getElementById("statsDownloadBtn").addEventListener("click",function(){
+  if(!lastStatsData) return;
+  downloadText("wanderloop-stats-"+new Date().toISOString().slice(0,10)+".json",
+    JSON.stringify(lastStatsData,null,2),"application/json");
+  toast("Stats JSON downloaded 📊");
+});
 
 /* ============================== PWA / INSTALL ==============================
    Single-file hosting cannot register a service worker (browsers require a
@@ -3154,7 +3226,12 @@ window.Wanderloop={
   qrEncode:qrEncode,gcPoint:gcPoint,detectOnsets:detectOnsets,
   runSelfTests:runSelfTests,examples:EXAMPLES,landRings:LAND.length,
   SITE_URL:SITE_URL,siteBaseUrl:siteBaseUrl,buildShareLink:buildShareLink,
-  detectExportSupport:detectExportSupport,feedbackUrl:feedbackUrl
+  detectExportSupport:detectExportSupport,feedbackUrl:feedbackUrl,
+  cloudRetryDelay:cloudRetryDelay,cloudQueueUpsert:cloudQueueUpsert,
+  cloudQueueSize:function(){ return cloudQueue.length; },
+  funnelRate:funnelRate,perfSnapshot:perfSnapshot,perfVerdict:perfVerdict,
+  buildHeadersFile:buildHeadersFile,buildCiWorkflow:buildCiWorkflow,
+  buildLighthouseConfig:buildLighthouseConfig
 };
 window.TravelWrapped=window.Wanderloop; /* legacy alias for older embeds/tests */
 
@@ -4071,6 +4148,50 @@ function runSelfTests(){
     assert(stopPhotos(fake).length===3,"collage should cap at 3");
     return "3-photo collage";
   });
+  check("Accounts retry backoff grows and caps",function(){
+    assert(cloudRetryDelay(0,0)===600,"first retry should wait 600ms");
+    assert(cloudRetryDelay(1,0)===1200&&cloudRetryDelay(2,0)===2400,"backoff should double");
+    assert(cloudRetryDelay(20,0)===30000,"backoff must cap at 30s");
+    assert(cloudIsRetryable({status:503})&&cloudIsRetryable({status:429}),"5xx/429 retry");
+    assert(!cloudIsRetryable({status:401})&&!cloudIsRetryable({status:400}),"4xx must not retry");
+    return "0.6s → 1.2s → 2.4s, cap 30s";
+  });
+  check("Offline queue dedupes by id and caps at 50",function(){
+    var q=cloudQueueUpsert([],{kind:"trip",id:"t1",body:{v:1}});
+    q=cloudQueueUpsert(q,{kind:"trip",id:"t1",body:{v:2}});
+    assert(q.length===1&&q[0].body.v===2,"same trip should replace, not duplicate");
+    q=cloudQueueUpsert(q,{kind:"gallery",id:"t1",body:{}});
+    assert(q.length===2,"gallery + trip with same id are distinct");
+    for(var i=0;i<60;i++) q=cloudQueueUpsert(q,{kind:"trip",id:"x"+i,body:{}});
+    assert(q.length===50,"queue must cap at 50");
+    return "dedupe + cap ok";
+  });
+  check("Funnel + error-rate math",function(){
+    assert(funnelRate(25,200)===12.5,"25/200 should be 12.5%");
+    assert(funnelRate(0,0)===null,"no denominator -> null, not NaN");
+    assert(funnelRate(3,1000)===0.3,"error rate per view");
+    return "12.5% / null-safe";
+  });
+  check("Deploy + CI packs carry the budgets",function(){
+    var h=buildHeadersFile();
+    assert(h.indexOf("max-age=31536000, immutable")>0,"assets immutable cache");
+    assert(h.indexOf("Strict-Transport-Security")>0,"HSTS present");
+    assert(h.indexOf("must-revalidate")>0,"HTML revalidates");
+    var lh=JSON.parse(buildLighthouseConfig());
+    assert(lh.ci.assert.assertions["categories:performance"][1].minScore===0.8,"perf budget");
+    assert(lh.ci.assert.assertions["cumulative-layout-shift"][1].maxNumericValue===0.1,"CLS budget");
+    var wf=buildCiWorkflow();
+    assert(wf.indexOf("CLOUDFLARE_API_TOKEN")>0&&wf.indexOf("pages deploy")>0,"deploy job wired");
+    assert(wf.indexOf("lighthouse-ci-action")>0,"lighthouse job wired");
+    return "_headers + deploy.yml + lighthouserc";
+  });
+  check("Performance verdicts respect budgets",function(){
+    assert(perfVerdict(100,800)==="pass","under budget passes");
+    assert(perfVerdict(1000,800)==="watch","slightly over watches");
+    assert(perfVerdict(5000,800)==="bad","way over fails");
+    assert(perfVerdict(null,800)==="na","missing metric is n/a");
+    return "pass/watch/bad/na";
+  });
   return results;
 }
 document.getElementById("runTestsBtn").addEventListener("click",function(){
@@ -4456,21 +4577,158 @@ function backendUrl(){
 }
 function cloudToken(){ try{ return sessionStorage.getItem("twm-token")||""; }catch(e){ return ""; } }
 function cloudStatus(msg){ document.getElementById("cloudStatus").textContent=msg; }
+/* Retry policy: idempotent calls (GETs, trip upserts, gallery submissions
+   carrying a client id) retry up to 3 attempts on network errors, 429 and
+   5xx — exponential backoff (0.6s → 1.2s → 2.4s, capped) plus jitter,
+   honouring Retry-After. Auth calls never auto-retry. 12s per-attempt
+   timeout so a hung backend can't wedge the UI. */
+function cloudRetryDelay(attempt,jitterMs){
+  return Math.min(30000,600*Math.pow(2,attempt))+(jitterMs||0);
+}
+function cloudIsRetryable(err){
+  if(!err) return false;
+  if(err.name==="AbortError") return true;
+  if(typeof err.status==="number") return err.status===429||err.status>=500;
+  return true; /* network failure / offline: no status at all */
+}
 function cloudFetch(path,opts){
   var base=backendUrl();
   if(!base) return Promise.reject(new Error("no-backend"));
   opts=opts||{};
-  var headers={ "Content-Type":"application/json" };
-  if(cloudToken()) headers.Authorization="Bearer "+cloudToken();
-  return fetch(base+path,{ method:opts.method||"GET",headers:headers,
-    body:opts.body?JSON.stringify(opts.body):undefined,credentials:"omit" })
-    .then(function(res){
+  var method=opts.method||"GET";
+  var maxAttempts=opts.retries!=null?opts.retries:((method==="GET"||opts.idempotent)?3:1);
+  function attempt(n){
+    var headers={ "Content-Type":"application/json" };
+    if(cloudToken()) headers.Authorization="Bearer "+cloudToken();
+    var init={ method:method,headers:headers,
+      body:opts.body?JSON.stringify(opts.body):undefined,credentials:"omit" };
+    var timer=null;
+    if(typeof AbortController!=="undefined"){
+      var ctl=new AbortController(); init.signal=ctl.signal;
+      timer=setTimeout(function(){ ctl.abort(); },12000);
+    }
+    return fetch(base+path,init).then(function(res){
+      if(timer) clearTimeout(timer);
       return res.json().catch(function(){ return {}; }).then(function(data){
-        if(!res.ok) throw new Error(data.error||("HTTP "+res.status));
+        if(!res.ok){
+          var err=new Error(data.error||("HTTP "+res.status));
+          err.status=res.status;
+          var ra=parseInt(res.headers.get("Retry-After")||"",10);
+          if(ra>0) err.retryAfterMs=Math.min(30000,ra*1000);
+          throw err;
+        }
         return data;
       });
+    }).catch(function(err){
+      if(timer) clearTimeout(timer);
+      if(err&&err.name==="AbortError") err.message="backend timed out (12s)";
+      if(n+1<maxAttempts&&cloudIsRetryable(err)){
+        var wait=err.retryAfterMs||cloudRetryDelay(n,Math.floor(Math.random()*250));
+        return new Promise(function(resolve){ setTimeout(resolve,wait); })
+          .then(function(){ return attempt(n+1); });
+      }
+      throw err;
     });
+  }
+  return attempt(0);
 }
+/* ---- offline queue: trip pushes + gallery submissions that couldn't
+   reach the backend wait here (on-device only) and flush on reconnect,
+   sign-in, or manual retry. Deduped by kind+id; capped at 50. ---- */
+var CLOUD_QUEUE_KEY="twm-cloud-queue-v1";
+var cloudQueue=[], cloudLastSync=0, cloudFlushing=false, cloudFlushTimer=null;
+function cloudQueueUpsert(list,item){
+  var out=list.filter(function(q){ return !(q.kind===item.kind&&q.id===item.id); });
+  out.push(item);
+  return out.slice(-50);
+}
+function loadCloudQueue(){
+  try{
+    var raw=JSON.parse(localStorage.getItem(CLOUD_QUEUE_KEY)||"[]");
+    cloudQueue=Array.isArray(raw)?raw.filter(function(q){
+      return q&&q.id&&(q.kind==="trip"||q.kind==="gallery")&&q.body;
+    }):[];
+  }catch(e){ cloudQueue=[]; }
+}
+function saveCloudQueue(){
+  try{ localStorage.setItem(CLOUD_QUEUE_KEY,JSON.stringify(cloudQueue)); }catch(e){}
+}
+function enqueueCloud(kind,id,body){
+  cloudQueue=cloudQueueUpsert(cloudQueue,
+    { kind:kind,id:id,body:body,attempts:0,queuedAt:Date.now(),nextAttempt:0 });
+  saveCloudQueue(); updateSyncStatus();
+  return cloudQueue.length;
+}
+function updateSyncStatus(){
+  var dot=document.getElementById("syncDot"),
+      text=document.getElementById("syncStatusText"),
+      meta=document.getElementById("syncMeta"),
+      retryBtn=document.getElementById("cloudRetryBtn"),
+      clearBtn=document.getElementById("cloudClearQueueBtn"),
+      mirror=document.getElementById("systemsSyncState");
+  if(!dot||!text) return;
+  var online=navigator.onLine!==false, signedIn=!!cloudToken(), hasBackend=!!backendUrl();
+  var queued=cloudQueue.length;
+  dot.className="sync-dot "+(!online?"off":queued?"queued":signedIn?"on":"");
+  var label=!online?"Offline — changes will queue on this device"
+    :signedIn?"Signed in — cloud sync ready"
+    :hasBackend?"Backend set — sign in to sync"
+    :"Local mode — no backend configured";
+  if(queued) label+=" · "+queued+" queued";
+  text.textContent=label;
+  if(meta) meta.textContent=cloudLastSync
+    ?"Last sync "+new Date(cloudLastSync).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})
+    :"Never synced this session";
+  if(retryBtn) retryBtn.disabled=!queued||cloudFlushing;
+  if(clearBtn) clearBtn.disabled=!queued;
+  if(mirror) mirror.textContent=label.toLowerCase();
+}
+function scheduleCloudFlush(){
+  if(cloudFlushTimer) clearTimeout(cloudFlushTimer);
+  if(!cloudQueue.length) return;
+  var next=Math.min.apply(null,cloudQueue.map(function(q){ return q.nextAttempt||0; }));
+  var wait=Math.max(1000,Math.min(300000,next-Date.now()));
+  cloudFlushTimer=setTimeout(function(){ flushCloudQueue(false); },wait);
+}
+function flushCloudQueue(manual){
+  if(cloudFlushing||!cloudQueue.length||!backendUrl()||!cloudToken()){
+    updateSyncStatus(); return Promise.resolve(0);
+  }
+  cloudFlushing=true; updateSyncStatus();
+  var flushed=0, now=Date.now();
+  var due=cloudQueue.filter(function(q){ return manual||!q.nextAttempt||q.nextAttempt<=now; });
+  var chain=Promise.resolve();
+  due.forEach(function(item){
+    chain=chain.then(function(){
+      var path=item.kind==="trip"?"/trips":"/gallery";
+      return cloudFetch(path,{ method:"POST",body:item.body,idempotent:true })
+        .then(function(){
+          flushed++;
+          cloudQueue=cloudQueue.filter(function(q){ return q!==item; });
+          if(item.kind==="gallery") trackEvent("gallery_submitted");
+        })
+        .catch(function(err){
+          item.attempts=(item.attempts||0)+1;
+          item.nextAttempt=Date.now()+Math.min(300000,cloudRetryDelay(item.attempts,0)*4);
+          if(err.status===401) cloudStatus("Queued items are waiting — your session expired, sign in again to flush them.");
+        });
+    });
+  });
+  return chain.then(function(){
+    cloudFlushing=false;
+    saveCloudQueue();
+    if(flushed){
+      cloudLastSync=Date.now();
+      cloudStatus("Queue flushed ✓ "+flushed+" item(s) sent"+(cloudQueue.length?", "+cloudQueue.length+" still waiting.":"."));
+      toast("Queued sync sent ☁");
+    }
+    updateSyncStatus(); scheduleCloudFlush();
+    return flushed;
+  });
+}
+loadCloudQueue();
+window.addEventListener("online",function(){ updateSyncStatus(); flushCloudQueue(false); });
+window.addEventListener("offline",function(){ updateSyncStatus(); });
 function syncCloudUi(){
   var signedIn=!!cloudToken();
   document.getElementById("authLogoutBtn").style.display=signedIn?"":"none";
@@ -4480,12 +4738,14 @@ function syncCloudUi(){
       document.getElementById("backendUrlInput").value=saved;
   }catch(e){}
   if(signedIn) cloudStatus("Signed in — Sync my trips pushes/pulls your library via your backend. Session token lives in sessionStorage (cleared when the tab closes).");
+  updateSyncStatus();
 }
 document.getElementById("backendUrlInput").addEventListener("change",function(e){
   try{ localStorage.setItem(BACKEND_KEY,e.target.value.trim()); }catch(err){}
   cloudStatus(backendUrl()
     ? "Backend set to "+backendUrl()+" — create an account or sign in."
     : "That doesn't look like an https backend URL — staying in local mode.");
+  updateSyncStatus();
 });
 function authAction(kind){
   if(!backendUrl()){
@@ -4513,6 +4773,7 @@ function authAction(kind){
       syncCloudUi();
       cloudStatus("Signed in as "+d.user.email+" ✓ Now tap Sync my trips.");
       toast("Signed in ☁");
+      flushCloudQueue(true);
     })
     .catch(function(e){ cloudStatus("Sign-in failed: "+e.message); });
 }
@@ -4522,7 +4783,8 @@ document.getElementById("authMagicBtn").addEventListener("click",function(){ aut
 document.getElementById("authLogoutBtn").addEventListener("click",function(){
   try{ sessionStorage.removeItem("twm-token"); }catch(e){}
   syncCloudUi();
-  cloudStatus("Signed out. Local trips are untouched.");
+  cloudStatus("Signed out. Local trips are untouched"+(cloudQueue.length?" — "+cloudQueue.length+" queued item(s) will send after you sign in again.":"."));
+  updateSyncStatus();
 });
 document.getElementById("cloudSyncBtn").addEventListener("click",function(){
   if(!backendUrl()||!cloudToken()){
@@ -4543,16 +4805,65 @@ document.getElementById("cloudSyncBtn").addEventListener("click",function(){
     var toPush=profile.trips.filter(function(t){
       return !cloudTrips.some(function(ct){ return ct.id===t.id||ct.name===t.name; });
     });
+    var queuedNow=0;
     return Promise.all(toPush.map(function(t){
-      return cloudFetch("/trips",{ method:"POST",body:{ id:t.id,name:t.name,route:t.route } })
-        .catch(function(){ return null; });
+      var body={ id:t.id,name:t.name,route:t.route };
+      return cloudFetch("/trips",{ method:"POST",body:body,idempotent:true })
+        .catch(function(err){
+          if(cloudIsRetryable(err)){ enqueueCloud("trip",t.id,body); queuedNow++; }
+          return null;
+        });
     })).then(function(results){
       var pushed=results.filter(Boolean).length;
       persistLibrary();
-      cloudStatus("Sync done ✓ Pulled "+pulled+" trip(s), pushed "+pushed+" trip(s). Photos never sync — routes + settings only.");
-      toast("Trips synced ☁");
+      cloudLastSync=Date.now(); updateSyncStatus();
+      cloudStatus("Sync done ✓ Pulled "+pulled+" trip(s), pushed "+pushed+" trip(s)"
+        +(queuedNow?", "+queuedNow+" queued for retry (offline or backend down)":"")
+        +". Photos never sync — routes + settings only.");
+      toast(queuedNow?"Sync partly queued — will retry ☁":"Trips synced ☁");
     });
-  }).catch(function(e){ cloudStatus("Sync failed: "+e.message+" — local library is untouched."); });
+  }).catch(function(e){
+    if(cloudIsRetryable(e)){
+      /* Pull failed (offline / backend down): queue every local trip as an
+         idempotent upsert so nothing waits on a manual re-sync. */
+      var trips=activeProfile().trips;
+      trips.forEach(function(t){ enqueueCloud("trip",t.id,{ id:t.id,name:t.name,route:t.route }); });
+      cloudStatus("Couldn't reach the backend ("+e.message+") — "+trips.length+" local trip(s) queued and will push automatically when you're back online. Local library is untouched.");
+      updateSyncStatus();
+    }else cloudStatus("Sync failed: "+e.message+" — local library is untouched.");
+  });
+});
+document.getElementById("cloudHealthBtn").addEventListener("click",function(){
+  if(!backendUrl()){ cloudStatus("No backend URL yet — paste your deployed worker URL above, then test it."); return; }
+  var t0=performance.now();
+  cloudStatus("Testing backend…");
+  cloudFetch("/health",{ retries:2 }).then(function(d){
+    var ms=Math.round(performance.now()-t0);
+    cloudStatus("Backend healthy ✓ /health answered in "+ms+"ms"+(d&&d.ok?" (ok:true)":"")+". "+(cloudToken()?"Signed in — sync is ready.":"Sign in to sync."));
+    toast("Backend healthy — "+ms+"ms");
+  }).catch(function(e){
+    cloudStatus("Backend test failed: "+e.message+" — check the URL, that the worker is deployed, and that ALLOWED_ORIGIN matches this site's origin.");
+  });
+});
+document.getElementById("cloudRetryBtn").addEventListener("click",function(){
+  if(!cloudToken()){ cloudStatus("Sign in first — queued items send under your account."); return; }
+  cloudStatus("Retrying "+cloudQueue.length+" queued item(s)…");
+  flushCloudQueue(true);
+});
+var clearQueueArmed=false, clearQueueTimer=null;
+document.getElementById("cloudClearQueueBtn").addEventListener("click",function(){
+  if(!clearQueueArmed){
+    clearQueueArmed=true; this.textContent="Tap again to clear "+cloudQueue.length+" queued";
+    clearQueueTimer=setTimeout(function(){
+      clearQueueArmed=false;
+      document.getElementById("cloudClearQueueBtn").textContent="Clear queue";
+    },4000);
+    return;
+  }
+  clearTimeout(clearQueueTimer); clearQueueArmed=false;
+  this.textContent="Clear queue";
+  cloudQueue=[]; saveCloudQueue(); updateSyncStatus();
+  cloudStatus("Queue cleared. Local trips are untouched; any queued gallery submission was discarded.");
 });
 document.getElementById("downloadWorkerBtn").addEventListener("click",function(){
   var code=document.getElementById("accountsWorkerCode").textContent.trim()+"\n";
@@ -4567,18 +4878,24 @@ document.getElementById("gallerySubmitBtn").addEventListener("click",function(){
     document.getElementById("submitGalleryBtn").click();
     return;
   }
-  cloudFetch("/gallery",{ method:"POST",body:{
+  var submission={ id:"gal-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,9),
       title:(state.year+" "+state.title).trim(),
       caption:generateCaption(),
       shareLink:buildShareLink(),
-      route:serializeRoute()
-    } })
+      route:serializeRoute() };
+  cloudFetch("/gallery",{ method:"POST",body:submission,idempotent:true })
     .then(function(d){
       status.textContent="Submitted ✓ Status: "+d.status+" — it appears publicly only after you approve it with your ADMIN_KEY (see worker code).";
       trackEvent("gallery_submitted");
       toast("Gallery submission pending approval ✦");
     })
-    .catch(function(e){ status.textContent="Submission failed: "+e.message; });
+    .catch(function(e){
+      if(cloudIsRetryable(e)){
+        enqueueCloud("gallery",submission.id,submission);
+        status.textContent="Couldn't reach the backend ("+e.message+") — submission queued on this device and will send automatically when you're back online and signed in. Nothing is published without approval either way.";
+        toast("Gallery submission queued — will retry");
+      }else status.textContent="Submission failed: "+e.message;
+    });
 });
 document.getElementById("galleryRefreshBtn").addEventListener("click",function(){
   var status=document.getElementById("galleryStatus"), grid=document.getElementById("publicGalleryGrid");
@@ -4677,23 +4994,8 @@ document.getElementById("downloadLicenseBtn").addEventListener("click",function(
   toast("LICENSE downloaded — all rights reserved © 2026 Kaitlyn Wang");
 });
 document.getElementById("downloadHeadersBtn").addEventListener("click",function(){
-  downloadText("_headers",[
-    "# Wanderloop — hosting security headers",
-    "# Cloudflare Pages / Netlify: place this file next to index.html.",
-    "# (Meta tags in the page cover CSP/referrer; these need real headers.)",
-    "/*",
-    "  Strict-Transport-Security: max-age=31536000; includeSubDomains",
-    "  X-Content-Type-Options: nosniff",
-    "  Referrer-Policy: no-referrer",
-    "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()",
-    "  X-Frame-Options: SAMEORIGIN",
-    "  # If you do NOT use the embed widget, tighten framing instead:",
-    "  # Content-Security-Policy: frame-ancestors 'self'",
-    "  # If you DO embed on other sites, list them:",
-    "  # Content-Security-Policy: frame-ancestors 'self' https://your-blog.example",
-    ""
-  ].join("\n"),"text/plain");
-  toast("_headers downloaded — put it next to index.html when self-hosting 🔒");
+  downloadText("_headers",buildHeadersFile(),"text/plain");
+  toast("_headers downloaded — security + cache rules, put it next to index.html on Cloudflare Pages");
 });
 
 /* ============================== LAUNCH PACK DOWNLOADS ==============================
@@ -4925,9 +5227,384 @@ document.getElementById("deleteLocalBtn").addEventListener("click",function(){
   }catch(e){}
   autosaveReady=false;
   setTimeout(function(){ autosaveReady=true; },50);
-  syncCloudUi();
+  cloudQueue=[]; cloudLastSync=0;
+  syncCloudUi(); updateSyncStatus();
   toast("Deleted "+removed+" local item(s) — autosave, library, keys and settings cleared 🗑");
 });
+
+
+/* ============================== SCALE & SYSTEMS ==============================
+   1) Cloudflare Pages deploy pack (cache + security headers, wrangler, guide)
+   2) accounts resilience lives in the cloud section above (retry/queue/status)
+   3) observability lives in the stats dashboard above (funnel/errors/trends)
+   4) CI/CD pack: GitHub Actions deploy + Lighthouse budget + headless tests
+   5) performance numbers measured live on this device
+   The downloadable files are generated here so they always match the page. */
+function buildHeadersFile(){
+  return [
+    "# Wanderloop — Cloudflare Pages headers (place next to index.html).",
+    "# Strategy: HTML always revalidates (deploys land instantly, no stale app),",
+    "# versioned assets cache immutably at the edge, everything else is locked down.",
+    "/*",
+    "  Strict-Transport-Security: max-age=31536000; includeSubDomains",
+    "  X-Content-Type-Options: nosniff",
+    "  Referrer-Policy: no-referrer",
+    "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()",
+    "  Cross-Origin-Opener-Policy: same-origin",
+    "  X-Frame-Options: SAMEORIGIN",
+    "  # Embed widget on other sites? Replace the line above with:",
+    "  # Content-Security-Policy: frame-ancestors 'self' https://your-blog.example",
+    "  Cache-Control: public, max-age=0, must-revalidate",
+    "",
+    "/index.html",
+    "  Cache-Control: public, max-age=0, must-revalidate",
+    "",
+    "/404.html",
+    "  Cache-Control: public, max-age=0, must-revalidate",
+    "",
+    "# Icons / OG image: cache for a year at the edge + browser. If you ever",
+    "# replace one, rename the file (icon-192-v2.png) so the URL changes —",
+    "# that is what makes 'immutable' safe.",
+    "/assets/*",
+    "  Cache-Control: public, max-age=31536000, immutable",
+    "",
+    "/manifest.json",
+    "  Cache-Control: public, max-age=86400",
+    "",
+    "# Service worker must never be cached, or offline updates stall.",
+    "/sw.js",
+    "  Cache-Control: no-cache",
+    ""
+  ].join("\n");
+}
+function buildWranglerToml(){
+  return [
+    "# Wanderloop — Cloudflare Pages config (repo root).",
+    "# No build step: the repo root IS the site (index.html + assets/).",
+    'name = "wanderloop"',
+    'pages_build_output_dir = "."',
+    'compatibility_date = "2026-12-20"',
+    "",
+    "# Manual deploy from your machine (after `npx wrangler login`):",
+    "#   npx wrangler pages deploy . --project-name=wanderloop",
+    "# CI deploys automatically — see .github/workflows/deploy.yml.",
+    ""
+  ].join("\n");
+}
+function buildDeployGuide(){
+  return [
+    "# Wanderloop — Cloudflare Pages deploy guide",
+    "",
+    "Why: GitHub Pages works, but Cloudflare Pages adds a global edge CDN,",
+    "real cache/security headers (_headers), instant rollbacks, preview",
+    "deployments per branch, and a custom domain with free TLS. The page is",
+    "static and rendering is client-side, so traffic scales at ~$0 marginal",
+    "cost — the CDN absorbs page views, visitors' devices absorb exports.",
+    "",
+    "## One-time setup (~10 min)",
+    "1. Put `_headers` and `wrangler.toml` in the repo root (downloaded with",
+    "   this guide from Scale & systems in the app).",
+    "2. Cloudflare dashboard -> Workers & Pages -> Create -> Pages ->",
+    "   Connect to Git -> pick the wanderloop repo.",
+    "   Build command: (leave empty)   Build output directory: /",
+    "3. Deploy, open the *.pages.dev URL, and check the site + an export.",
+    "4. Custom domain (optional): Pages project -> Custom domains -> add",
+    "   yours; Cloudflare provisions TLS automatically.",
+    "5. Point the app at the new home: update SITE_URL at the top of the",
+    "   main script in index.html, and ALLOWED_ORIGIN on the accounts",
+    "   worker, to the new origin. Metrics worker needs no change.",
+    "6. Choose ONE deploy path: Pages Git integration (step 2) OR the",
+    "   GitHub Actions deploy job (deploy.yml). Both = double deploys.",
+    "",
+    "## Verify headers + cache",
+    "    curl -I https://YOUR-DOMAIN/               # HTML: must-revalidate + HSTS",
+    "    curl -I https://YOUR-DOMAIN/assets/icon-512.png",
+    "    # assets: Cache-Control: public, max-age=31536000, immutable",
+    "    # look for cf-cache-status: HIT on the second request",
+    "",
+    "## Rollback",
+    "Pages -> Deployments -> pick the last good one -> Rollback. Seconds,",
+    "no rebuild. (With the Actions path, revert the commit instead.)",
+    "",
+    "## Scaling bottlenecks, in the order they would bite",
+    "1. Metrics worker KV writes (~1 write/sec/key, eventually consistent).",
+    "   Fix when counts matter at volume: sample events, batch per minute,",
+    "   or move counters to a Durable Object / Analytics Engine.",
+    "2. Accounts D1 write throughput + gallery moderation queue. Fix: edge-",
+    "   cache the approved gallery GET, keep submissions pending-approval,",
+    "   per-IP + per-user rate limits are already in the worker.",
+    "3. Abuse: CAPTCHA (Turnstile) on register/gallery writes if spam shows.",
+    "4. Video export: stays client-side forever — that is the load-shedding",
+    "   strategy. Never move rendering to a server you pay for.",
+    "",
+    "## Observability",
+    "Stats dashboard in the app: funnel conversion, client_error rate per",
+    "1,000 views, 7-day trends. Alert rule of thumb: error rate > 2% or",
+    "route->export conversion halves week over week = look at last deploy.",
+    ""
+  ].join("\n");
+}
+function buildCiWorkflow(){
+  return [
+    "# .github/workflows/deploy.yml — Wanderloop CI/CD",
+    "# test -> lighthouse budget -> deploy to Cloudflare Pages (main only).",
+    "# Repo secrets needed for deploy: CLOUDFLARE_API_TOKEN (Pages: Edit),",
+    "# CLOUDFLARE_ACCOUNT_ID. Pick this OR Pages' Git integration, not both.",
+    "name: CI/CD",
+    '"on":',
+    "  push:",
+    "    branches: [main]",
+    "  pull_request:",
+    "permissions:",
+    "  contents: read",
+    "concurrency:",
+    "  group: cicd-${{ github.ref }}",
+    "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+    "jobs:",
+    "  test:",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - uses: actions/checkout@v4",
+    "      - uses: actions/setup-node@v4",
+    "        with: { node-version: 20 }",
+    "      - name: Extract inline script and syntax-check it",
+    "        run: |",
+    "          python3 - <<'PY'",
+    "          import re",
+    "          html = open('index.html').read()",
+    "          scripts = re.findall(r'<script>(.*?)</' + 'script>', html, re.S)",
+    "          open('app.js','w').write('\\n'.join(scripts))",
+    "          for marker in ['parseExif','encodeShareData','runSelfTests','cloudRetryDelay','funnelRate']:",
+    "              assert marker in html, marker",
+    "          print('markers ok,', len(scripts), 'script block(s)')",
+    "          PY",
+    "          node --check app.js",
+    "      - name: Headless self-tests (share/import/EXIF/geo/retry/funnel)",
+    "        run: |",
+    "          npm init -y >/dev/null 2>&1 || true",
+    "          npm i -D @playwright/test",
+    "          npx playwright install --with-deps chromium",
+    "          node tests/selftest.mjs",
+    "  lighthouse:",
+    "    runs-on: ubuntu-latest",
+    "    needs: test",
+    "    steps:",
+    "      - uses: actions/checkout@v4",
+    "      - name: Lighthouse CI (budget in lighthouserc.json)",
+    "        uses: treosh/lighthouse-ci-action@v12",
+    "        with:",
+    "          configPath: ./lighthouserc.json",
+    "          uploadArtifacts: true",
+    "  deploy:",
+    "    runs-on: ubuntu-latest",
+    "    needs: [test, lighthouse]",
+    "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'",
+    "    environment: production",
+    "    steps:",
+    "      - uses: actions/checkout@v4",
+    "      - name: Deploy to Cloudflare Pages",
+    "        uses: cloudflare/wrangler-action@v3",
+    "        with:",
+    "          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}",
+    "          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}",
+    "          command: pages deploy . --project-name=wanderloop --branch=main",
+    ""
+  ].join("\n");
+}
+function buildLighthouseConfig(){
+  return JSON.stringify({
+    ci: {
+      collect: {
+        staticDistDir: ".",
+        url: ["http://localhost/index.html"],
+        numberOfRuns: 3,
+        settings: { preset: "desktop" }
+      },
+      assert: {
+        assertions: {
+          "categories:performance": ["error", { minScore: 0.8 }],
+          "categories:accessibility": ["error", { minScore: 0.9 }],
+          "categories:best-practices": ["error", { minScore: 0.9 }],
+          "categories:seo": ["error", { minScore: 0.9 }],
+          "cumulative-layout-shift": ["error", { maxNumericValue: 0.1 }],
+          "largest-contentful-paint": ["warn", { maxNumericValue: 3000 }],
+          "total-byte-weight": ["warn", { maxNumericValue: 716800 }]
+        }
+      },
+      upload: { target: "temporary-public-storage" }
+    }
+  }, null, 2) + "\n";
+}
+function buildSelftestScript(){
+  return [
+    "// tests/selftest.mjs — headless run of the in-page self-test suite.",
+    "// External requests are blocked so CI never pollutes the metrics counter.",
+    "import { chromium } from '@playwright/test';",
+    "import { pathToFileURL } from 'node:url';",
+    "",
+    "const browser = await chromium.launch();",
+    "const page = await browser.newPage();",
+    "await page.route('**/*', route =>",
+    "  route.request().url().startsWith('file://') ? route.continue() : route.abort());",
+    "await page.goto(pathToFileURL('index.html').href);",
+    "const results = await page.evaluate(() => window.Wanderloop.runSelfTests());",
+    "await browser.close();",
+    "for (const r of results) console.log((r.pass ? 'PASS' : 'FAIL') + ' ' + r.name);",
+    "const failed = results.filter(r => !r.pass);",
+    "console.log(results.length - failed.length + '/' + results.length + ' passing');",
+    "process.exit(failed.length ? 1 : 0);",
+    ""
+  ].join("\n");
+}
+document.getElementById("downloadDeployPackBtn").addEventListener("click",function(){
+  downloadText("_headers",buildHeadersFile(),"text/plain");
+  downloadText("wrangler.toml",buildWranglerToml(),"text/plain");
+  downloadText("DEPLOY.md",buildDeployGuide(),"text/markdown");
+  toast("Deploy pack downloaded — _headers + wrangler.toml + DEPLOY.md (allow multiple downloads)");
+});
+document.getElementById("downloadWranglerBtn").addEventListener("click",function(){
+  downloadText("wrangler.toml",buildWranglerToml(),"text/plain");
+  toast("wrangler.toml downloaded — repo root, next to index.html");
+});
+document.getElementById("downloadCiPackBtn").addEventListener("click",function(){
+  downloadText("deploy.yml",buildCiWorkflow(),"text/yaml");
+  downloadText("lighthouserc.json",buildLighthouseConfig(),"application/json");
+  downloadText("selftest.mjs",buildSelftestScript(),"text/javascript");
+  toast("CI pack downloaded — deploy.yml → .github/workflows/, selftest.mjs → tests/, lighthouserc.json → repo root");
+});
+document.getElementById("jumpCloudBtn").addEventListener("click",function(){
+  document.getElementById("cloudPanel").scrollIntoView({ behavior:"smooth",block:"start" });
+});
+document.getElementById("openStatsBtn2").addEventListener("click",function(){
+  document.getElementById("openStatsBtn").click();
+});
+
+/* ---- 5) performance numbers, measured on this device ---- */
+var perfState={ lcp:null,cls:0,inp:null,longTasks:0,longTaskMs:0 };
+try{
+  if(typeof PerformanceObserver!=="undefined"){
+    new PerformanceObserver(function(list){
+      list.getEntries().forEach(function(e){ perfState.lcp=e.startTime; });
+    }).observe({ type:"largest-contentful-paint",buffered:true });
+    new PerformanceObserver(function(list){
+      list.getEntries().forEach(function(e){
+        if(!e.hadRecentInput) perfState.cls+=e.value;
+      });
+    }).observe({ type:"layout-shift",buffered:true });
+    new PerformanceObserver(function(list){
+      list.getEntries().forEach(function(e){
+        perfState.longTasks++; perfState.longTaskMs+=e.duration;
+      });
+    }).observe({ type:"longtask",buffered:true });
+    new PerformanceObserver(function(list){
+      list.getEntries().forEach(function(e){
+        if(e.interactionId&&(!perfState.inp||e.duration>perfState.inp))
+          perfState.inp=e.duration;
+      });
+    }).observe({ type:"event",buffered:true,durationThreshold:40 });
+  }
+}catch(e){ /* older Safari: tiles fall back to navigation timing + — */ }
+function perfVerdict(value,budget){
+  if(value===null||value===undefined||isNaN(value)) return "na";
+  if(value<=budget) return "pass";
+  if(value<=budget*1.6) return "watch";
+  return "bad";
+}
+function measureRenderMs(){
+  if(typeof render!=="function"||(typeof state!=="undefined"&&state.recording)) return null;
+  var times=[];
+  try{
+    for(var i=0;i<7;i++){
+      var t0=performance.now(); render(); times.push(performance.now()-t0);
+    }
+  }catch(e){ return null; } /* pre-init or mid-export: report —, never break the page */
+  times.sort(function(a,b){ return a-b; });
+  return Math.round(times[3]*10)/10; /* median of 7 */
+}
+function perfSnapshot(){
+  var nav=(performance.getEntriesByType&&performance.getEntriesByType("navigation")[0])||null;
+  var paint={};
+  if(performance.getEntriesByType)
+    performance.getEntriesByType("paint").forEach(function(e){ paint[e.name]=e.startTime; });
+  var resources=performance.getEntriesByType?performance.getEntriesByType("resource"):[];
+  var transfer=nav?(nav.transferSize||0):0, reported=!!(nav&&nav.transferSize);
+  resources.forEach(function(r){
+    if(r.transferSize){ transfer+=r.transferSize; reported=true; }
+  });
+  var conn=navigator.connection||{};
+  return {
+    ttfb:nav?Math.round(nav.responseStart):null,
+    fcp:paint["first-contentful-paint"]?Math.round(paint["first-contentful-paint"]):null,
+    lcp:perfState.lcp?Math.round(perfState.lcp):null,
+    cls:Math.round(perfState.cls*1000)/1000,
+    inp:perfState.inp?Math.round(perfState.inp):null,
+    domReady:nav?Math.round(nav.domContentLoadedEventEnd):null,
+    load:nav&&nav.loadEventEnd?Math.round(nav.loadEventEnd):null,
+    transferKB:reported?Math.round(transfer/1024):null,
+    docKB:nav&&nav.encodedBodySize?Math.round(nav.encodedBodySize/1024):null,
+    resources:resources.length,
+    renderMs:measureRenderMs(),
+    longTasks:perfState.longTasks,
+    longTaskMs:Math.round(perfState.longTaskMs),
+    heapMB:(performance.memory&&performance.memory.usedJSHeapSize)
+      ?Math.round(performance.memory.usedJSHeapSize/1048576*10)/10:null,
+    connection:conn.effectiveType||null,
+    viewport:window.innerWidth+"×"+window.innerHeight
+  };
+}
+function perfTile(value,label,note,verdict){
+  return '<div class="perf-tile"><b>'+esc(value)+'</b><span>'+esc(label)+'</span>'
+    +'<small>'+(verdict?'<span class="verdict '+verdict+'">'
+      +({pass:"within budget",watch:"watch",bad:"over budget",na:"not reported"})[verdict]
+      +'</span> ':"")+esc(note)+'</small></div>';
+}
+function msOrDash(v){ return v===null||v===undefined?"—":v.toLocaleString()+" ms"; }
+function renderPerfPanel(){
+  var grid=document.getElementById("perfGrid");
+  if(!grid) return;
+  var p=perfSnapshot();
+  grid.innerHTML=
+    perfTile(msOrDash(p.ttfb),"Time to first byte","budget ≤ 800 ms",perfVerdict(p.ttfb,800))
+    +perfTile(msOrDash(p.fcp),"First contentful paint","budget ≤ 1,800 ms",perfVerdict(p.fcp,1800))
+    +perfTile(msOrDash(p.lcp),"Largest contentful paint","budget ≤ 2,500 ms",perfVerdict(p.lcp,2500))
+    +perfTile(String(p.cls),"Layout shift (CLS)","budget ≤ 0.1",perfVerdict(p.cls,0.1))
+    +perfTile(msOrDash(p.inp),"Slowest interaction","INP-style, budget ≤ 200 ms",perfVerdict(p.inp,200))
+    +perfTile(p.renderMs===null?"—":p.renderMs+" ms","Canvas frame render","median of 7, budget ≤ 16.7 ms (60fps)",perfVerdict(p.renderMs,16.7))
+    +perfTile(p.transferKB===null?"—":p.transferKB.toLocaleString()+" KB","Transferred","document + "+p.resources+" resource(s), as reported",perfVerdict(p.transferKB,700))
+    +perfTile(p.docKB===null?"—":p.docKB.toLocaleString()+" KB","Page size (compressed)","single HTML file, zero JS dependencies",null)
+    +perfTile(msOrDash(p.domReady),"DOM ready","load "+msOrDash(p.load),null)
+    +perfTile(String(p.longTasks),"Long tasks","main thread blocked "+p.longTaskMs.toLocaleString()+" ms total",null)
+    +perfTile(p.heapMB===null?"—":p.heapMB+" MB","JS heap","Chrome only",null)
+    +perfTile(p.viewport,"Viewport",(p.connection?"connection "+p.connection:"connection not reported"),null);
+  var note=document.getElementById("perfNote");
+  if(note) note.textContent="Measured "+new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit",second:"2-digit"})
+    +" on this device — repeat visits and the edge cache make TTFB/transfer smaller; a cold mobile network makes them bigger. Lab scores belong in the Lighthouse budget (4), these are field numbers.";
+  return p;
+}
+document.getElementById("perfRefreshBtn").addEventListener("click",function(){
+  renderPerfPanel(); toast("Performance re-measured on this device");
+});
+document.getElementById("perfCopyBtn").addEventListener("click",function(){
+  var p=renderPerfPanel();
+  var text=["Wanderloop performance — "+new Date().toISOString().slice(0,10)
+      +" ("+p.viewport+(p.connection?", "+p.connection:"")+")",
+    "- TTFB: "+msOrDash(p.ttfb)+" · FCP: "+msOrDash(p.fcp)+" · LCP: "+msOrDash(p.lcp),
+    "- CLS: "+p.cls+" · slowest interaction: "+msOrDash(p.inp),
+    "- Canvas frame render (median of 7): "+(p.renderMs===null?"—":p.renderMs+" ms")+" (60fps budget 16.7 ms)",
+    "- Transferred: "+(p.transferKB===null?"not reported":p.transferKB+" KB")
+      +" · page "+(p.docKB===null?"—":p.docKB+" KB compressed")
+      +" · "+p.resources+" resources · zero external JS",
+    "- Long tasks: "+p.longTasks+" ("+p.longTaskMs+" ms) · JS heap: "
+      +(p.heapMB===null?"not reported":p.heapMB+" MB")
+  ].join("\n");
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+    navigator.clipboard.writeText(text).then(function(){ toast("Performance report copied"); });
+  else toast("Clipboard unavailable in this browser");
+});
+renderPerfPanel();
+window.addEventListener("load",function(){ setTimeout(renderPerfPanel,600); });
+setTimeout(renderPerfPanel,3000); /* catch late LCP */
+updateSyncStatus();
 
 
 /* ---- performance: pause rendering while hidden, lazy-init heavy panels ---- */
