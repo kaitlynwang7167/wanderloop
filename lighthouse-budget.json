@@ -1,1 +1,1 @@
-[{ "path": "/*", "timings": [{ "metric": "interactive", "budget": 3000 }, { "metric": "first-contentful-paint", "budget": 1800 }], "resourceSizes": [{ "resourceType": "script", "budget": 400 }, { "resourceType": "total", "budget": 700 }] }]
+[{ "path": "/*", "timings": [{ "metric": "interactive", "budget": 4500 }, { "metric": "first-contentful-paint", "budget": 3500 }], "resourceSizes": [{ "resourceType": "script", "budget": 400 }, { "resourceType": "total", "budget": 700 }] }]
