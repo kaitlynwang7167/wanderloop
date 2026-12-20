@@ -100,7 +100,8 @@ export default {
       {sub:user.id,email:user.email,exp:Math.floor(Date.now()/1000)+7*86400},env.JWT_SECRET),
       user:{id:user.id,email:user.email} });
 
-    if(path==="/health") return json({ok:true},200,origin);
+    if(path==="/health") return json({ok:true,service:"wanderloop-accounts",version:"1.1.0"},200,origin);
+    if(path==="/metrics/health") return json({ok:true},200,origin);
 
     if(path==="/auth/register"&&req.method==="POST"){
       if(!await rateLimit(env,"reg:"+ip,10,3600)) return json({error:"rate limited"},429,origin);
@@ -183,7 +184,9 @@ export default {
     if(path==="/gallery"&&req.method==="GET"){
       const rows=await env.DB.prepare(
         "SELECT id,title,caption,share_link,created_at FROM gallery WHERE status='approved' ORDER BY created_at DESC LIMIT 60").all();
-      return json({items:rows.results},200,origin);
+      const res=json({items:rows.results},200,origin);
+      res.headers.set("Cache-Control","public, max-age=60, s-maxage=300, stale-while-revalidate=600");
+      return res;
     }
     if(path==="/gallery"&&req.method==="POST"){
       const me=await auth(); if(!me) return json({error:"sign in required"},401,origin);

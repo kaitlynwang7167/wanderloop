@@ -1,0 +1,13 @@
+name = "wanderloop-accounts"
+main = "accounts-worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "travel-wrapped"
+database_id = "REPLACE_WITH_D1_ID"
+
+[vars]
+ALLOWED_ORIGIN = "https://kaitlynwang7167.github.io"
+# Secrets (set via dashboard / wrangler secret put, never commit):
+# JWT_SECRET, ADMIN_KEY
