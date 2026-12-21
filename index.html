@@ -349,16 +349,6 @@
           <label class="btn ghost" style="cursor:pointer">⬆ Import library<input type="file" id="importLibraryInput" accept="application/json,.json" style="display:none"></label>
         </div>
         <div id="tripLibrary" aria-live="polite"></div>
-        <div class="waitlist-box">
-          <b>Save my trips — get launch updates ✈</b>
-          <p>Get launch updates for accounts, city ratings and friend recs. No spam.</p>
-          <form class="waitlist-form" data-waitlist-source="saved-trips">
-            <input type="email" name="email" autocomplete="email" placeholder="you@example.com" aria-label="Email for launch updates">
-            <button class="btn peach" type="submit">Keep me posted</button>
-          </form>
-          <p class="waitlist-status" data-waitlist-status aria-live="polite"></p>
-          <button class="waitlist-forget" type="button" data-waitlist-forget hidden>Forget my email on this device</button>
-        </div>
       </div>
 
       <div class="panel" id="galleryPanel">
@@ -429,15 +419,6 @@
       <p>Enjoyed Wanderloop? ✈</p>
       <a class="kofi-btn" data-kofi-source="footer" href="https://ko-fi.com/wanderloop" target="_blank" rel="noopener" aria-label="Buy me a coffee on Ko-fi (opens in a new tab)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.2 2.6c-.9 1.1.9 1.7 0 2.9M12.4 2.6c-.9 1.1.9 1.7 0 2.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M3.5 8.5h13v5.2a5.3 5.3 0 0 1-5.3 5.3H8.8a5.3 5.3 0 0 1-5.3-5.3z" fill="currentColor"/><path d="M16.5 10h1.2a3.1 3.1 0 0 1 0 6.2h-1.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 16.6s-2.5-1.5-2.5-3.1c0-.9.7-1.5 1.4-1.5.5 0 .9.3 1.1.7.2-.4.6-.7 1.1-.7.7 0 1.4.6 1.4 1.5 0 1.6-2.5 3.1-2.5 3.1z" fill="#FFD1DC"/></svg>Buy me a coffee on Ko-fi</a>
     </div>
-    <div class="waitlist-footer">
-      <p>Want city ratings &amp; friend recs when they launch? Leave an email — optional, no spam.</p>
-      <form class="waitlist-form" data-waitlist-source="footer">
-        <input type="email" name="email" autocomplete="email" placeholder="you@example.com" aria-label="Email for launch updates">
-        <button class="btn peach" type="submit">Get launch updates</button>
-      </form>
-      <p class="waitlist-status" data-waitlist-status aria-live="polite"></p>
-      <button class="waitlist-forget" type="button" data-waitlist-forget hidden>Forget my email on this device</button>
-    </div>
     Made by Kaitlyn Wang ✈<br>
     <span class="legal-line">© 2026 Kaitlyn Wang. All rights reserved.</span><br>
     <button class="footer-btn" id="footerTermsBtn" type="button">Terms of use</button>
@@ -451,10 +432,9 @@
     <h2 id="privacyTitle">Privacy note<span style="color:var(--peach-deep)">.</span></h2>
     <div class="sub" style="font-size:13.5px;line-height:1.65">
       <p><b>Your photos, music and photo locations (EXIF) are processed only in your browser</b> and are never uploaded by this page. Share links contain stops/dates/settings only — never photos.</p>
-      <p><b>Anonymous counts:</b> Wanderloop counts events (page views, routes started, trips saved, stops/photos added, exports, shares, template/globe use, optional email captures and account sign-ins) on their own counter. No cookies, no identifiers, no emails, cities, trip/stop IDs or routes are sent, so counts are totals, not people. The same sanitised events are kept in a capped on-device event log, which “Delete all local data” clears.</p>
-      <p><b>Optional email capture:</b> if you leave an email for “save my trips / get launch updates”, it is used only to send those updates — never added to the anonymous counter. “Forget my email on this device” removes the copy stored here.</p>
+      <p><b>Anonymous counts:</b> Wanderloop counts events (page views, routes started, trips saved, stops/photos added, exports, shares, template/globe use and account sign-ins) on their own counter. No cookies, no identifiers, no emails, cities, trip/stop IDs or routes are sent, so counts are totals, not people. The same sanitised events are kept in a capped on-device event log, which “Delete all local data” clears.</p>
       <p><b>Error reports:</b> if the page hits an uncaught error, it may send one <code>client_error</code> event (capped and de-duplicated per visit) containing only the error kind and a sanitised, truncated error message — URLs, email addresses, quoted text and long tokens are stripped before sending, and no route, photo, name or handle data is included.</p>
-      <p><b>Local storage:</b> your autosave, saved trips, settings and optional email capture live in this browser. “Delete all local data” in Privacy &amp; your data removes them.</p>
+      <p><b>Local storage:</b> your autosave, saved trips and settings live in this browser. “Delete all local data” in Privacy &amp; your data removes them.</p>
       <p><b>Optional cloud:</b> if you create an account and sign in, your email and trip routes (not photos) sync so you can reach them on another device. Gallery submissions are reviewed before they appear.</p>
       <p><b>Third parties:</b> Google Fonts serves the typefaces. Nothing else is loaded.</p>
       <p>See also the <button class="footer-btn" id="privacyTermsBtn" type="button">Terms of use</button> — including that you must own or have permission for the photos and music you add.</p>
