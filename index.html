@@ -55,20 +55,14 @@
   <header class="hero">
     <span class="pill">✈ Wander<b>loop</b></span>
     <h1>Your travel,<br><span class="accent">wrapped.</span></h1>
-    <p>Save the places you went, drop in a photo for each stop, and watch your year glide across the map — then export it as a vertical film for TikTok or Reels.</p>
-    <div class="steps">
-      <span><b>1</b>Add your stops</span>
-      <span><b>2</b>Add a photo to each</span>
-      <span><b>3</b>Preview &amp; export</span>
-    </div>
+    <p>Add your stops and photos, export your year as a vertical film.</p>
     <div class="hero-actions">
-      <button class="btn peach" id="startMineBtn">Start with my route →</button>
+      <button class="btn peach" id="startMineBtn">Start my trip →</button>
       <button class="btn ghost" id="watchDemoBtn">▶ Watch the demo</button>
       <button class="btn ghost" id="helpBtn" aria-label="Restart the guided tour">? Tour</button>
-      <a class="btn ghost" id="feedbackHeroBtn" href="https://github.com/kaitlynwang7167/wanderloop/issues/new" target="_blank" rel="noopener">💬 Feedback</a>
     </div>
     <div class="examples" id="examplesRow" aria-label="Animated example routes — tap one to load it"></div>
-    <p class="credit">Made by <b>Kaitlyn Wang</b> · <a href="https://github.com/kaitlynwang7167/wanderloop" id="githubLink" target="_blank" rel="noopener">GitHub</a> · free, in-browser, photos never uploaded · no account needed</p>
+    <p class="credit">Made by <b>Kaitlyn Wang</b></p>
     <div class="error-banner" id="errorBanner" role="alert"><button id="errorDismiss" aria-label="Dismiss error">✕</button><span></span></div>
   </header>
 
@@ -146,7 +140,6 @@
         <div class="export-support" id="exportSupport" role="status"></div>
         <div class="watermark-row">
           <button class="toggle" id="watermarkToggle" aria-pressed="false" title="Adds a small “Made with Wanderloop” footer to the video, GIF and poster">Made with… watermark</button>
-          <p class="hint">Off by default. Turn it on to credit the maker on exports.</p>
         </div>
         <p class="export-estimate" id="exportEstimate"></p>
         <div class="progress" id="exportProgress" role="progressbar" aria-label="Export progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
@@ -160,7 +153,7 @@
         </div>
         <div id="queueList" aria-live="polite"></div>
         <div id="downloadSlot"></div>
-        <p class="export-note" id="exportNote">★ is the recommended export size. Preview speed and download speed are separate — preview as fast as you like, then pick the speed your downloaded video plays at. Export records in real time at the download speed, so a 4× download also renders in a quarter of the time — or use “Fit download to” above and we will pick the speed closest to your target length. It saves as MP4 where your browser supports it (Safari, newer Chrome), otherwise WebM. The 4K option (2160 × 3840) makes a much larger file and can drop frames on phones, so 1080 × 1920 is the safer pick there. Tip: add a trending sound when you post it — or add your own music below and it will be baked into the video export (GIFs are silent). Aspect applies to the video and the poster frame.</p>
+        <p class="export-note" id="exportNote" role="status"></p>
       </div>
     </section>
 
@@ -168,7 +161,6 @@
     <section class="editor-col" aria-label="Editor">
       <div class="panel">
         <h2>Your Wanderloop<span class="dot">.</span></h2>
-        <p class="sub">This is the title card that opens and closes your video.</p>
         <div class="grid3">
           <label class="field">Year
             <input id="yearInput" type="text" inputmode="numeric" maxlength="4" value="2026">
@@ -196,7 +188,7 @@
           <button class="toggle" id="toggleUnits" aria-pressed="false">Kilometres</button>
           <button class="toggle" id="toggleCalm" aria-pressed="false">Calm motion</button>
         </div>
-        <label class="field" style="margin-top:16px">Template — one click sets title, theme &amp; style</label>
+        <label class="field" style="margin-top:16px">Template</label>
         <div class="chips" id="templateChips" role="group" aria-label="Templates"></div>
         <div class="grid2" style="margin-top:14px">
           <label class="field">Title font
@@ -217,12 +209,11 @@
           <label class="field">Accent<input type="color" id="accentColorInput" value="#FF9EBB" aria-label="Custom accent colour"></label>
           <label class="field">Map background<input type="color" id="bgColorInput" value="#D9EEFB" aria-label="Custom map background colour"></label>
         </div>
-        <p class="hint">Custom colours override the theme in the film (and accent in the editor). Colour-blind-safe themes are in the theme row above: CB blue-orange, CB teal-vermillion and CB purple-yellow avoid red/green-only distinctions.</p>
       </div>
 
       <div class="panel">
         <h2>Add a stop<span class="dot">.</span></h2>
-        <p class="sub">Start typing a city or airport code (try <b>JFK</b>, <b>CDG</b>, <b>NRT</b>) — we know 190+ places. Stops play in the order listed; drag them or use ↑ ↓ to reorder.</p>
+        <p class="sub">City or airport code. Drag or use ↑ ↓ to reorder.</p>
         <div class="add-row">
           <div class="suggest-wrap">
             <input id="cityInput" placeholder="e.g. Paris, Tokyo, Cusco, JFK…" autocomplete="off" aria-label="City name or airport code" role="combobox" aria-expanded="false" aria-controls="citySuggest" aria-autocomplete="list">
@@ -235,7 +226,7 @@
           <summary>Paste a whole route at once</summary>
           <textarea class="paste" id="pasteInput" placeholder="NYC → Reykjavík → Paris → Amsterdam → Tokyo" aria-label="Paste a route list"></textarea>
           <button class="btn ghost" id="pasteBtn" style="margin-top:8px;width:100%">+ Add all of these stops</button>
-          <p class="hint" id="pasteHint">Separate stops with arrows, commas or new lines. City names and airport codes both work.</p>
+          <p class="hint" id="pasteHint" role="status"></p>
         </details>
         <details class="manual">
           <summary>City not in the list? Add it by coordinates</summary>
@@ -245,25 +236,24 @@
             <label class="field">Longitude<input id="manualLng" type="number" step="any" min="-180" max="180" placeholder="-74.01"></label>
           </div>
           <button class="btn ghost" id="manualAddBtn" style="margin-top:10px;width:100%">+ Add this place</button>
-          <p class="hint">Tip: search “<i>place name</i> latitude longitude” — or right-click any spot in Google Maps to copy its coordinates.</p>
+          <p class="hint">Right-click Google Maps to copy coordinates.</p>
         </details>
       </div>
 
       <div class="panel">
         <h2>Import a trip<span class="dot">.</span></h2>
-        <p class="sub">Paste a flight confirmation email (or any text with airport codes, city names and dates), or upload a calendar <b>.ics</b> file — we will pull out the stops for you to confirm. Parsing happens in your browser; nothing is uploaded.</p>
+        <p class="sub">Paste a confirmation or upload a <b>.ics</b> — confirm the stops we find.</p>
         <textarea class="paste" id="importText" placeholder="e.g. Fri, Mar 8, 2026 · Flight JFK → CDG · Arrive Paris… then train to Amsterdam on Mar 15" aria-label="Paste a flight confirmation"></textarea>
         <div class="route-actions" style="margin-top:10px">
           <button class="btn peach" id="importParseBtn">Parse pasted text</button>
           <label class="btn ghost" style="cursor:pointer">⬆ Upload .ics calendar<input type="file" id="icsInput" accept=".ics,text/calendar" style="display:none"></label>
         </div>
         <div class="import-preview" id="importPreview" aria-live="polite"></div>
-        <p class="hint">Works best with airport codes (JFK, CDG, NRT), city names we know, and dates like “Mar 8, 2026”, “2026-03-08” or “03/08/2026”. Train / bus / ferry words set the transport for that leg.</p>
       </div>
 
       <div class="panel">
         <h2>Your route<span class="dot">.</span></h2>
-        <p class="sub">Set the date (shown only if “Show dates” is on above) and how you travelled <i>to the next stop</i>, and add a photo — it pops up as a polaroid when the camera lands. Photos stay in your browser and are never uploaded.</p>
+        <p class="sub">Add a date, transport and photo for each stop.</p>
         <div id="stopList"></div>
         <div class="route-actions">
           <button class="btn ghost" id="undoBtn" disabled>↩ Undo</button>
@@ -273,30 +263,29 @@
           <button class="btn ghost" id="saveRouteBtn">⬇ Save route file</button>
           <label class="btn ghost" style="cursor:pointer">⬆ Load route file<input type="file" id="loadRouteInput" accept="application/json,.json" style="display:none"></label>
         </div>
-        <p class="hint">A route file saves your trip, stops, dates and settings (photo details, not the photos themselves) so you can rebuild or tweak your Wanderloop later.</p>
       </div>
       <div class="panel" id="exifPanel">
         <h2>Photos → route<span class="dot">.</span></h2>
-        <p class="sub">Drop in a batch of trip photos and we will read each photo's location + date (EXIF GPS, parsed entirely in your browser — nothing is uploaded), cluster them into stops, and smart-pick the best shot for each. You confirm the proposed route before anything changes.</p>
+        <p class="sub">Build stops from your photos' locations and dates. You confirm before anything changes.</p>
         <div class="route-actions">
           <label class="btn peach" style="cursor:pointer">📍 Build route from photos<input type="file" id="exifInput" accept="image/jpeg,image/*" multiple style="display:none"></label>
           <label class="btn ghost" style="cursor:pointer">✦ Smart-pick photos for my stops<input type="file" id="smartPickInput" accept="image/*" multiple style="display:none"></label>
         </div>
-        <p class="hint" id="exifStatus">Works best with original phone photos (screenshots and many social-media downloads have location stripped). Photos without GPS are counted and skipped, never guessed. Smart pick scores sharpness, brightness and faces on-device — a helpful heuristic, not magic; you can override every choice.</p>
+        <p class="hint" id="exifStatus">Original phone photos work best — screenshots often have no location.</p>
         <div class="import-preview" id="exifPreview" aria-live="polite"></div>
         <div id="smartPickPreview" aria-live="polite"></div>
       </div>
 
       <div class="panel">
         <h2>Music &amp; sound<span class="dot">.</span></h2>
-        <p class="sub">Add a song from your device — it plays with the preview and is mixed into the exported video. The file never leaves your browser. Beat sync is approximate: we detect energy onsets in the track and nudge each photo pop toward a nearby beat.</p>
+        <p class="sub">Plays in the preview and the exported video.</p>
         <div class="music-row">
           <label class="btn ghost" style="cursor:pointer">🎵 Add music file<input type="file" id="musicInput" accept="audio/*" style="display:none"></label>
           <button class="btn ghost" id="musicRemoveBtn" style="display:none">Remove</button>
           <button class="toggle" id="musicMuteBtn" aria-pressed="false">Mute</button>
           <button class="toggle" id="beatSyncBtn" aria-pressed="true">Beat sync</button>
         </div>
-        <p class="hint" id="musicStatus">No music yet — exports carry sound effects only (or silence if SFX are off), ready for a trending sound.</p>
+        <p class="hint" id="musicStatus">No music yet.</p>
         <div class="grid2" style="margin-top:10px">
           <label class="field">Volume<input type="range" class="vol" id="musicVolume" min="0" max="100" value="85" aria-label="Music volume"></label>
           <label class="field">Start song at (seconds)<input type="number" id="musicOffset" min="0" step="1" value="0" aria-label="Music start offset in seconds"></label>
@@ -305,13 +294,12 @@
           <button class="toggle" id="sfxBtn" aria-pressed="true">🔊 Sound effects</button>
           <label class="field" style="flex:1;min-width:130px">SFX volume<input type="range" class="vol" id="sfxVolume" min="0" max="100" value="50" aria-label="Sound effects volume"></label>
         </div>
-        <p class="hint">Whooshes on departures and a soft pop as each photo lands, mixed into video exports alongside your music.</p>
         <audio id="musicAudio" preload="auto" style="display:none"></audio>
       </div>
 
       <div class="panel">
         <h2>Share &amp; caption<span class="dot">.</span></h2>
-        <p class="sub">A share link carries your trip and its stops (with their stable IDs), dates, transport, theme, aspect and settings in the URL itself — photos stay on your device, so friends add their own. Older share links still open. Your work also autosaves in this browser (route + settings, not photos) and comes back after a refresh.</p>
+        <p class="sub">Photos stay on your device — friends add their own.</p>
         <div class="link-row">
           <input id="shareLinkInput" readonly placeholder="Your share link will appear here" aria-label="Share link">
           <button class="btn peach" id="copyShareBtn">Copy share link</button>
@@ -334,7 +322,6 @@
           <button class="btn ghost" id="embedBtn">Generate embed snippet</button>
           <button class="btn ghost" id="embedCopyBtn">Copy snippet</button>
         </div>
-        <p class="hint">The embed loads this page in minimal-chrome mode (<b>?embed=1</b>) with your route in the link. Challenge card = a shareable image with your stats and a “beat my miles” caption (copied for you).</p>
         <label class="field" style="margin-top:14px">Caption for TikTok / Reels</label>
         <textarea class="caption" id="captionText" aria-label="Generated caption"></textarea>
         <div class="route-actions" style="margin-top:10px">
@@ -348,7 +335,6 @@
 
       <div class="panel" id="libraryPanel">
         <h2>Saved trips<span class="dot">.</span></h2>
-        <p class="sub">Save trips in this browser and come back to them anytime. Export the library file to move it between devices, or sign in below to sync across devices.</p>
         <div class="grid2">
           <label class="field">Profile<select id="profileSelect" aria-label="Active profile"></select></label>
           <label class="field">New profile name<input id="newProfileName" type="text" placeholder="e.g. Kaitlyn" maxlength="30"></label>
@@ -365,7 +351,7 @@
         <div id="tripLibrary" aria-live="polite"></div>
         <div class="waitlist-box">
           <b>Save my trips — get launch updates ✈</b>
-          <p>Optional: leave an email and we will let you know when accounts, city ratings and friend recs launch, so your saved trips can come with you. No spam, no account needed today, and your photos still never leave this device.</p>
+          <p>Get launch updates for accounts, city ratings and friend recs. No spam.</p>
           <form class="waitlist-form" data-waitlist-source="saved-trips">
             <input type="email" name="email" autocomplete="email" placeholder="you@example.com" aria-label="Email for launch updates">
             <button class="btn peach" type="submit">Keep me posted</button>
@@ -377,12 +363,11 @@
 
       <div class="panel" id="galleryPanel">
         <h2>Gallery<span class="dot">.</span></h2>
-        <p class="sub">Example Wanderloop routes — tap one to load it and make it yours. Want yours featured? Copy a submission pack and send it to Kaitlyn.</p>
+        <p class="sub">Tap an example to load it.</p>
         <div class="gallery-grid" id="galleryGrid"></div>
         <div class="route-actions" style="margin-top:12px">
           <button class="btn peach" id="submitGalleryBtn">Copy submission pack</button>
         </div>
-        <p class="hint">Submission pack = your share link (route + settings, no photos) plus your caption. Featured picks are added by hand.</p>
         <div class="route-actions" style="margin-top:10px">
           <button class="btn ghost" id="gallerySubmitBtn">Submit to public gallery</button>
           <button class="btn ghost" id="galleryRefreshBtn">↻ Load public gallery</button>
@@ -393,7 +378,6 @@
 
       <div class="panel" id="cloudPanel">
         <h2>Cloud account<span class="dot">.</span></h2>
-        <p class="sub">Wanderloop works fully without an account — everything saves in this browser. An account is only for syncing your saved trips across devices. Your photos never sync, just routes and settings.</p>
         <div class="grid2" style="margin-top:10px">
           <label class="field">Email<input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
           <label class="field">Password<input id="authPassword" type="password" autocomplete="current-password" placeholder="8+ characters"></label>
@@ -412,12 +396,11 @@
           <span id="syncStatusText">Saved in this browser</span>
           <span class="sync-meta" id="syncMeta"></span>
         </div>
-        <p class="hint" id="cloudStatus">No account needed — trips are saved in this browser. Sign in only if you want them on another device too.</p>
+        <p class="hint" id="cloudStatus">Optional — sign in only to sync across devices.</p>
       </div>
 
       <div class="panel" id="securityPanel">
         <h2>Privacy &amp; your data<span class="dot">.</span></h2>
-        <p class="sub">The short version — full details in the Privacy note.</p>
         <ul class="sec-list">
           <li><b>Your photos and music never leave your device.</b> Everything is made right in your browser, and exported videos carry none of your photos' location data.</li>
           <li><b>Anonymous counts only.</b> Wanderloop counts things like page views and exports to see what's loved — no cookies, no names, no routes, no photos.</li>
@@ -429,12 +412,10 @@
           <button class="btn ghost" id="creditsBtn">Credits &amp; licenses</button>
           <button class="btn ghost" id="deleteLocalBtn">🗑 Delete all local data</button>
         </div>
-        <p class="hint">Delete removes your autosave, saved trips, profiles and settings from this browser.</p>
       </div>
 
       <div class="panel">
         <h2>Get the app<span class="dot">.</span></h2>
-        <p class="sub">Add Wanderloop to your home screen for one-tap access to your trips.</p>
         <div class="route-actions">
           <button class="btn peach" id="installBtn">Install app</button>
         </div>
@@ -445,7 +426,7 @@
 
   <footer>
     <div class="kofi-footer">
-      <p>Enjoyed Wanderloop? It's free, made by one person — a coffee keeps it that way ✈</p>
+      <p>Enjoyed Wanderloop? ✈</p>
       <a class="kofi-btn" data-kofi-source="footer" href="https://ko-fi.com/wanderloop" target="_blank" rel="noopener" aria-label="Buy me a coffee on Ko-fi (opens in a new tab)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.2 2.6c-.9 1.1.9 1.7 0 2.9M12.4 2.6c-.9 1.1.9 1.7 0 2.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M3.5 8.5h13v5.2a5.3 5.3 0 0 1-5.3 5.3H8.8a5.3 5.3 0 0 1-5.3-5.3z" fill="currentColor"/><path d="M16.5 10h1.2a3.1 3.1 0 0 1 0 6.2h-1.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 16.6s-2.5-1.5-2.5-3.1c0-.9.7-1.5 1.4-1.5.5 0 .9.3 1.1.7.2-.4.6-.7 1.1-.7.7 0 1.4.6 1.4 1.5 0 1.6-2.5 3.1-2.5 3.1z" fill="#FFD1DC"/></svg>Buy me a coffee on Ko-fi</a>
     </div>
     <div class="waitlist-footer">
@@ -457,17 +438,11 @@
       <p class="waitlist-status" data-waitlist-status aria-live="polite"></p>
       <button class="waitlist-forget" type="button" data-waitlist-forget hidden>Forget my email on this device</button>
     </div>
-    Made by Kaitlyn Wang · your travel, wrapped · save your trips, export your film, tag your travel buddies ✈<br>
-    Shortcuts: <kbd>Space</kbd> play / pause · <kbd>←</kbd><kbd>→</kbd> scrub · <kbd>R</kbd> restart · <kbd>Ctrl/⌘ Z</kbd> undo · <kbd>[</kbd><kbd>]</kbd> prev / next stop · <kbd>-</kbd><kbd>+</kbd> preview speed<br>
-    Share links encode the route in the URL · autosave keeps your route in this browser · import parses confirmations &amp; .ics locally<br>
-    <span class="metrics-note">Photos and music never leave your device · usage counts are anonymous — see Privacy.</span><br>
-    <a id="feedbackFooterLink" href="https://github.com/kaitlynwang7167/wanderloop/issues/new" target="_blank" rel="noopener">💬 Feedback / report a bug on GitHub</a>
-    · <button class="footer-btn" id="copyFeedbackBtn" type="button">Copy feedback template</button><br>
+    Made by Kaitlyn Wang ✈<br>
     <span class="legal-line">© 2026 Kaitlyn Wang. All rights reserved.</span><br>
     <button class="footer-btn" id="footerTermsBtn" type="button">Terms of use</button>
     · <button class="footer-btn" id="footerPrivacyBtn" type="button">Privacy</button>
-    · <button class="footer-btn" id="footerCreditsBtn" type="button">Credits &amp; licenses</button>
-    · <a href="https://github.com/kaitlynwang7167/wanderloop/issues" target="_blank" rel="noopener" style="white-space:nowrap">Copyright / DMCA contact</a><br>
+    · <button class="footer-btn" id="footerCreditsBtn" type="button">Credits &amp; licenses</button><br>
     Not affiliated with Spotify, TikTok, Instagram, or any airline or map provider. “Wrapped” is used descriptively, for a year-in-review summary.
   </footer>
 </div>
@@ -513,7 +488,7 @@
       <h3>Not affiliated with anyone</h3>
       <p>Wanderloop is an independent project. It is not affiliated with, endorsed by, or sponsored by Spotify, TikTok, Instagram, or any airline or map provider. “Wrapped” is used descriptively, to mean a year-in-review summary. All other names and trademarks belong to their owners.</p>
       <h3>Copyright concerns (DMCA)</h3>
-      <p>If you believe content connected with this site infringes your copyright, please open an issue at <a href="https://github.com/kaitlynwang7167/wanderloop/issues" target="_blank" rel="noopener">github.com/kaitlynwang7167/wanderloop/issues</a> with: a link to or description of the material, what work it infringes, your contact details, and a statement that you believe in good faith the use isn't authorized. We'll review and remove infringing material where appropriate. (Most content here never leaves a visitor's own device, so we may not host the material in question — the issue still helps us point you the right way.)</p>
+      <p>If you believe content connected with this site infringes your copyright, please contact Kaitlyn Wang through her <a href="https://ko-fi.com/wanderloop" target="_blank" rel="noopener">Ko-fi page</a> with: a link to or description of the material, what work it infringes, your contact details, and a statement that you believe in good faith the use isn't authorized. We'll review and remove infringing material where appropriate.</p>
       <h3>Governing law</h3>
       <p>These terms are governed by the laws of the State of New York, USA, without regard to conflict-of-law rules.</p>
       <p>© 2026 Kaitlyn Wang. All rights reserved.</p>
@@ -534,7 +509,7 @@
       <h3>Names</h3>
       <p>Not affiliated with Spotify, TikTok, Instagram, or any airline or map provider. “Wrapped” is used descriptively. Airline, airport, and place names are used only to label your own trips.</p>
       <h3>Copyright contact</h3>
-      <p>Questions or takedown notices: <a href="https://github.com/kaitlynwang7167/wanderloop/issues" target="_blank" rel="noopener">github.com/kaitlynwang7167/wanderloop/issues</a>.</p>
+      <p>Questions or takedown notices: contact Kaitlyn Wang through her <a href="https://ko-fi.com/wanderloop" target="_blank" rel="noopener">Ko-fi page</a>.</p>
     </div>
     <button class="btn peach" id="creditsCloseBtn">Got it</button>
   </div>
