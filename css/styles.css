@@ -154,6 +154,10 @@
   .photo-btn input{ display:none; }
   .leg-line{ font-size:11.5px; font-weight:700; color:var(--muted); margin-top:9px; }
   .leg-line b{ background:var(--peach); color:var(--navy); border-radius:999px; padding:1px 7px; }
+  .stop-helpers{ display:flex; gap:6px; flex-wrap:wrap; margin-top:9px; }
+  .helper-chip{ border:1.5px solid var(--line); background:#fff; color:var(--navy-soft);
+    border-radius:999px; padding:5px 11px; font-size:11.5px; font-weight:800; cursor:pointer; }
+  .helper-chip:hover{ border-color:var(--peach-deep); background:var(--peach); color:var(--navy); }
   .empty{ text-align:center; color:var(--muted); font-weight:600; font-size:13.5px; padding:22px 10px; line-height:1.6; }
   .route-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; }
   .route-actions .btn{ flex:1; min-width:130px; font-size:13px; }
