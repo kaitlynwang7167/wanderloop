@@ -1,3 +1,4 @@
+
 "use strict";
 /* ============================== SITE CONFIG (deploy) ==============================
    This constant drives canonical / Open Graph / Twitter / JSON-LD tags, the
@@ -6,6 +7,9 @@
    the real host (the configured domain, or any *.github.io page) share, QR
    and embed links use the live address instead. */
 const SITE_URL = "https://kaitlynwang7167.github.io/wanderloop/";
+/* Ko-fi support page — drives the footer + post-export "Buy me a coffee"
+   buttons (hrefs in the markup match this, so they work even before JS). */
+const KOFI_URL = "https://ko-fi.com/wanderloop";
 function siteUrlIsPlaceholder(){ return false; }
 function githubRepoUrl(){
   try{
@@ -56,6 +60,7 @@ function applySiteConfig(){
   ["feedbackHeroBtn","feedbackFooterLink"].forEach(function(id){
     var el=document.getElementById(id); if(el) el.href=feedbackUrl();
   });
+  document.querySelectorAll(".kofi-btn").forEach(function(el){ el.href=KOFI_URL; });
 }
 applySiteConfig();
 /* ============================== ANONYMOUS METRICS (your own counter) ==============================
@@ -71,10 +76,11 @@ applySiteConfig();
    Events: page_view, route_started (once per visit), stop_added (props.count),
    photo_added, video_exported (props.resolution + props.theme + props.speed),
    share_clicked, template_used, globe_used, challenge_created, qr_created,
-   embed_copied, gallery_submitted, plus client_error (sanitised, truncated
-   message only — see error monitoring below). NOTE: those names are in the repo
-   worker's allowlist, but the LIVE metrics worker must be redeployed with
-   it or it will (correctly) drop them.
+   embed_copied, gallery_submitted, donate_clicked (props.source: "footer" or
+   "export" — Ko-fi button clicks), plus client_error (sanitised, truncated
+   message only — see error monitoring below). NOTE: donate_clicked must be
+   added to the LIVE metrics worker's ALLOWED_EVENTS and redeployed, or the
+   worker will (correctly) drop it until then.
    Nothing else is sent — no names, handles, cities, routes, dates, photos, or identifiers,
    so counts are event totals, not unique users. The body is sent as text/plain to avoid a
    CORS preflight; the server should still parse it as JSON, allowlist the event names above,
@@ -82,7 +88,7 @@ applySiteConfig();
 const METRICS_ENDPOINT = "https://travel-wrapped-metrics.kaitlynwang7167.workers.dev/event";
 var METRICS_EVENTS = { page_view:1, route_started:1, stop_added:1, photo_added:1, video_exported:1,
   share_clicked:1, template_used:1, globe_used:1, challenge_created:1, qr_created:1,
-  embed_copied:1, gallery_submitted:1, client_error:1 };
+  embed_copied:1, gallery_submitted:1, donate_clicked:1, client_error:1 };
 var metricsRouteStarted = false;
 function trackEvent(event, props){
   if(!METRICS_ENDPOINT || !METRICS_EVENTS[event]) return;
@@ -107,6 +113,32 @@ function trackRouteStarted(){
   metricsRouteStarted = true;
   trackEvent("route_started");
 }
+/* ============================== KO-FI SUPPORT ==============================
+   Cute donate button in the footer + a card under the download link once an
+   export finishes (gratitude peaks right after the video lands). Clicks send
+   one anonymous donate_clicked count with props.source ("footer"/"export").
+   The export card lives inside #downloadSlot, which every export start
+   clears — so it only ever shows after a completed export. */
+var KOFI_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+  +'<path d="M8.2 2.6c-.9 1.1.9 1.7 0 2.9M12.4 2.6c-.9 1.1.9 1.7 0 2.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'
+  +'<path d="M3.5 8.5h13v5.2a5.3 5.3 0 0 1-5.3 5.3H8.8a5.3 5.3 0 0 1-5.3-5.3z" fill="currentColor"/>'
+  +'<path d="M16.5 10h1.2a3.1 3.1 0 0 1 0 6.2h-1.4" fill="none" stroke="currentColor" stroke-width="2"/>'
+  +'<path d="M10 16.6s-2.5-1.5-2.5-3.1c0-.9.7-1.5 1.4-1.5.5 0 .9.3 1.1.7.2-.4.6-.7 1.1-.7.7 0 1.4.6 1.4 1.5 0 1.6-2.5 3.1-2.5 3.1z" fill="#FFD1DC"/></svg>';
+function showKofiPrompt(){
+  var slot=document.getElementById("downloadSlot");
+  if(!slot || slot.querySelector(".kofi-card")) return;
+  var card=document.createElement("div");
+  card.className="kofi-card";
+  card.innerHTML='<div class="kofi-card-text"><b>Enjoyed Wanderloop?</b>'
+    +'<span>Buy me a coffee — it keeps the little film maker free ✈</span></div>'
+    +'<a class="kofi-btn" data-kofi-source="export" href="'+KOFI_URL+'" target="_blank" rel="noopener"'
+    +' aria-label="Buy me a coffee on Ko-fi (opens in a new tab)">'+KOFI_ICON+'Buy me a coffee</a>';
+  slot.appendChild(card);
+}
+document.addEventListener("click",function(e){
+  var btn=e.target && e.target.closest ? e.target.closest(".kofi-btn") : null;
+  if(btn) trackEvent("donate_clicked",{ source:btn.getAttribute("data-kofi-source")||"footer" });
+});
 /* ============================== ERROR MONITORING ==============================
    Uncaught errors + unhandled promise rejections: one friendly toast for the
    visitor, one anonymous client_error count for the owner. The message is
@@ -1333,7 +1365,7 @@ function saveRecording(){
   var a=document.createElement("a");
   a.href=url; a.download=name;
   a.textContent="⬇ Download "+name+" ("+(blob.size/1048576).toFixed(1)+" MB)";
-  downloadSlot.innerHTML=""; downloadSlot.appendChild(a);
+  downloadSlot.innerHTML=""; downloadSlot.appendChild(a); showKofiPrompt();
   /* resolution is the width only: that is what the metrics worker buckets */
   trackEvent("video_exported",{ resolution:String(parseInt(recResolution,10)||""), dimensions:recResolution,
     theme:recTheme, speed:recSpeed, aspect:state.aspect, format:"video",
@@ -2943,7 +2975,7 @@ function exportGIF(job){
     var a=document.createElement("a");
     a.href=URL.createObjectURL(blob); a.download=name;
     a.textContent="⬇ Download "+name+" ("+(blob.size/1048576).toFixed(1)+" MB)";
-    downloadSlot.innerHTML=""; downloadSlot.appendChild(a);
+    downloadSlot.innerHTML=""; downloadSlot.appendChild(a); showKofiPrompt();
     trackEvent("video_exported",{ resolution:String(w),dimensions:w+"x"+h,theme:state.theme,
       speed:recSpeed,aspect:state.aspect,format:"gif",music:"no" });
     if(recDoneCallback){ var cb=recDoneCallback; recDoneCallback=null; cb({ blob:blob,name:name,url:URL.createObjectURL(blob) }); }
@@ -3022,7 +3054,7 @@ function renderStatsDashboard(data){
                share_clicked:"Share clicks",template_used:"Templates used",globe_used:"Globe used",
                challenge_created:"Challenge cards",qr_created:"QR codes",
                embed_copied:"Embeds copied",gallery_submitted:"Gallery submissions",
-               client_error:"Client errors" };
+               donate_clicked:"Ko-fi clicks",client_error:"Client errors" };
   var colors={ page_view:"#B7DDF6",route_started:"#FF9EBB",video_exported:"#13294B",client_error:"#D64545" };
   var errRate=funnelRate(totals.client_error,totals.page_view);
   document.getElementById("statsTotals").innerHTML=Object.keys(labels).map(function(k){
@@ -3108,6 +3140,7 @@ function renderStatsDashboard(data){
     funnelRow("Page views → routes started",totals.page_view,totals.route_started,null)
     +funnelRow("Routes started → videos exported",totals.route_started,totals.video_exported,totals.page_view)
     +funnelRow("Videos exported → share clicks",totals.video_exported,totals.share_clicked,totals.page_view)
+    +funnelRow("Videos exported → Ko-fi clicks",totals.video_exported,totals.donate_clicked,totals.page_view)
     +funnelRow("Routes started → stops added",totals.route_started,totals.stop_added,null)
     +funnelRow("Page views → templates used",totals.page_view,totals.template_used,null)
     +funnelRow("Page views → globe used",totals.page_view,totals.globe_used,null)
@@ -3115,7 +3148,7 @@ function renderStatsDashboard(data){
     +funnelRow("Page views → QR codes",totals.page_view,totals.qr_created,null)
     +funnelRow("Page views → embeds copied",totals.page_view,totals.embed_copied,null)
     +funnelRow("Routes started → gallery submissions",totals.route_started,totals.gallery_submitted,null)
-    +'<p class="hint">Counts are events, not people — one visitor can start several routes or export twice, so a step can read over 100% in a busy week. All 13 event names are live in the worker allowlist.</p>';
+    +'<p class="hint">Counts are events, not people — one visitor can start several routes or export twice, so a step can read over 100% in a busy week. 13 of the 14 event names are live in the worker allowlist; <code>donate_clicked</code> counts once the worker is redeployed with it added.</p>';
   /* export sizes */
   var resKeys=Object.keys(totals).filter(function(k){ return k.indexOf("export_")===0; });
   var known=["540","720","1080","2160"];
@@ -3144,6 +3177,7 @@ document.getElementById("statsCopyBtn").addEventListener("click",function(){
     line("Routes started",t.route_started,t.page_view),
     line("Videos exported",t.video_exported,t.route_started),
     line("Share clicks",t.share_clicked,t.video_exported),
+    line("Ko-fi clicks",t.donate_clicked,t.video_exported),
     line("Client errors",t.client_error,t.page_view),
     "- Error rate: "+(funnelRate(t.client_error,t.page_view)===null?"—":funnelRate(t.client_error,t.page_view)+"% of views")
   ].join("\n");
@@ -3225,7 +3259,7 @@ window.Wanderloop={
   serializeRoute:serializeRoute,parseExif:parseExif,scorePhoto:scorePhoto,
   qrEncode:qrEncode,gcPoint:gcPoint,detectOnsets:detectOnsets,
   runSelfTests:runSelfTests,examples:EXAMPLES,landRings:LAND.length,
-  SITE_URL:SITE_URL,siteBaseUrl:siteBaseUrl,buildShareLink:buildShareLink,
+  SITE_URL:SITE_URL,KOFI_URL:KOFI_URL,siteBaseUrl:siteBaseUrl,buildShareLink:buildShareLink,
   detectExportSupport:detectExportSupport,feedbackUrl:feedbackUrl,
   cloudRetryDelay:cloudRetryDelay,cloudQueueUpsert:cloudQueueUpsert,
   cloudQueueSize:function(){ return cloudQueue.length; },
@@ -4135,6 +4169,13 @@ function runSelfTests(){
     assert(buildShareLink().indexOf(siteBaseUrl()+"#r=")===0,"share link must use site base");
     assert(/github\.com\/.+\/wanderloop\/issues\/new/.test(feedbackUrl()),"feedback must be a GitHub issue URL");
     return siteBaseUrl();
+  });
+  check("Ko-fi support buttons link out and track donate_clicked",function(){
+    assert(KOFI_URL==="https://ko-fi.com/wanderloop","KOFI_URL drifted: "+KOFI_URL);
+    assert(METRICS_EVENTS.donate_clicked===1,"donate_clicked must be a tracked event");
+    var footerBtn=document.querySelector('.kofi-btn[data-kofi-source="footer"]');
+    assert(footerBtn&&footerBtn.href===KOFI_URL,"footer Ko-fi button must link to KOFI_URL");
+    return "footer + post-export, source-tagged";
   });
   check("Watermark defaults off and round-trips in share links",function(){
     var data=serializeRoute(); data.watermark=true;
