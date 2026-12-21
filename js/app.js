@@ -668,12 +668,15 @@ function fmtDist(miles){
 function distValue(miles){
   return state.units==="km" ? Math.round(miles*1.60934) : Math.round(miles);
 }
-/* Long-route pacing: routes up to 25 stops keep the original timing
-   exactly. Past that, fly + dwell shrink by (25/n)^0.84 so total length
-   grows only slowly with stop count — a 93-stop year lands at ~90s of
-   timeline (~45s exported at 2x) instead of ~210s+ (~105s at 2x), while
-   longer legs still fly longer than short hops. Intro/outro never
-   shrink, and dwell/fly floors keep very long routes legible. */
+/* Long-route pacing: past 25 stops, fly + dwell shrink by (25/n)^0.84
+   so total length grows only slowly with stop count — a 93-stop year
+   lands around ~90s of timeline (~45s exported at 2x) instead of
+   ~210s+ (~105s at 2x). Fly time follows log(distance): a 30-mile hop
+   is snappy, a 3,000-mile leg gets roughly twice as long, and the
+   difference between 3,000 and 7,000 miles barely matters — matching
+   how the camera actually has to travel. Dwell has a floor so every
+   photo still gets a readable hold, and the final photo holds a beat
+   longer before the outro card. Intro/outro never shrink. */
 function paceScaleFor(stopCount){
   if(stopCount<=25) return 1;
   return Math.pow(25/stopCount,0.84);
@@ -682,15 +685,19 @@ function paceScaleFor(stopCount){
 function buildTimeline(){
   var segs=[], dwells=[], t=0;
   var pace=paceScaleFor(state.stops.length);
-  var dwellDur=Math.max(0.32,1.25*pace);
+  var dwellDur=Math.max(0.44,1.25*pace); /* min dwell: photo stays readable */
   function push(type,dur,extra){ var s={type:type,start:t,dur:dur}; if(extra)for(var k in extra)s[k]=extra[k]; segs.push(s); t+=dur; }
   push("intro",2.4);
   state.stops.forEach(function(s,i){
-    push("dwell",dwellDur,{index:i});
-    dwells[i]={start:t-dwellDur,end:t};
-    if(i<state.stops.length-1){
+    var isLast=i===state.stops.length-1;
+    var thisDwell=dwellDur+(isLast&&state.stops.length>1?Math.max(0.4,0.8*pace):0);
+    push("dwell",thisDwell,{index:i});
+    dwells[i]={start:t-thisDwell,end:t,flyDur:3.2}; /* last: outro length */
+    if(!isLast){
       var mi=haversineMiles(s,state.stops[i+1]);
-      push("fly",Math.max(0.34,Math.min(2.6,Math.max(1.3,1.1+mi/2600))*pace),{index:i,miles:mi});
+      var flyDur=Math.max(0.34,Math.min(2.6,0.9+0.5*Math.log10(1+mi/20))*pace);
+      dwells[i].flyDur=flyDur;
+      push("fly",flyDur,{index:i,miles:mi});
     }
   });
   push("outro",3.2);
@@ -721,11 +728,16 @@ function springSettle(x){
   if(typeof state!=="undefined"&&state.reducedMotion) return easeOut(clamp(x,0,1));
   /* Underdamped spring response, 0 -> 1. Unlike easeOutBack it starts
      from rest (zero velocity, so no sudden launch), overshoots by ~11%
-     of the travel, dips a hair under, then settles exactly at 1. */
+     of the travel, then settles. The tail is windowed to zero over the
+     last 30% so the spring lands exactly on 1 with zero velocity —
+     unwindowed it was still ~0.5% short at x=1 and snapped the last
+     pixel in one frame. */
   if(x<=0) return 0;
   if(x>=1) return 1;
   var zeta=0.58, theta=x*7.5, k=zeta/Math.sqrt(1-zeta*zeta);
-  return 1-Math.exp(-k*theta)*(Math.cos(theta)+k*Math.sin(theta));
+  var residual=Math.exp(-k*theta)*(Math.cos(theta)+k*Math.sin(theta));
+  if(x>0.7) residual*=1-easeInOut((x-0.7)/0.3);
+  return 1-residual;
 }
 function lerpZoom(a,b,x){ return Math.exp(lerp(Math.log(a),Math.log(b),x)); }
 function hexA(hex,a){
@@ -750,11 +762,16 @@ function fontStack(){ return FONT_STACKS[state.font]||FONT_STACKS.montserrat; }
 function canvasFont(weight,size){ return weight+" "+size+"px "+fontStack(); }
 
 function zoomForLeg(a,b){
-  /* Tight framing: the leg fills the frame instead of floating in a
-     wide ocean shot, and dwells sit closer still. */
+  /* Tight framing, especially on short legs: view width is 360/zoom
+     degrees, so a 2-degree hop at the old zoom cap floated in a
+     36-degree-wide ocean shot. Now the leg fills a good share of the
+     frame at every distance and dwells sit closer still; long legs
+     keep roughly their old framing. Neighbour smoothing in stopZooms
+     and the capped dip in cameraAt keep the bigger zoom range from
+     turning into zoom pumping between legs. */
   var d=Math.hypot(wrapDelta(b.lng-a.lng), b.lat-a.lat);
-  var zMid=clamp(360/(d*1.5+22),1.2,9);
-  var zEnd=clamp(Math.max(zMid*1.55,2.1),2.1,10);
+  var zMid=clamp(210/(d+6),1.15,13);
+  var zEnd=clamp(zMid*1.45,2.0,16);
   if(zMid>=zEnd) zMid=zEnd*0.72;
   return {end:zEnd, mid:zMid};
 }
@@ -766,23 +783,45 @@ function zoomForLeg(a,b){
    snapping from one leg's zoom to the next leg's as the photo pops.
    (Previously dwell zoom came from the *next* leg while the flight
    ended at the *previous* leg's zoom: a 5x instant scale jump at
-   some stops.) Every profile below (smootherstep, smoothBump) has
-   zero first and second derivative at its ends, so velocity and
-   acceleration are continuous through intro, dwells, flights, outro. */
-function stopZoom(i){
-  var stops=state.stops;
-  var zIn=i>0?zoomForLeg(stops[i-1],stops[i]).end:null;
-  var zOut=i<stops.length-1?zoomForLeg(stops[i],stops[i+1]).end:null;
-  if(zIn&&zOut) return Math.sqrt(zIn*zOut);
-  return zIn||zOut||zoomForLeg(stops[i],stops[i]).end;
+   some stops.) Centre follows the great circle under smootherstep,
+   zoom interpolates in log space, and every profile below has zero
+   velocity at its ends, so motion is continuous through intro,
+   dwells, flights and outro with no jumps. */
+var stopZoomCache=null, stopZoomKey="";
+function stopZooms(){
+  var stops=state.stops, key=stops.length+"|";
+  for(var ki=0;ki<stops.length;ki++)
+    key+=stops[ki].lat.toFixed(4)+","+stops[ki].lng.toFixed(4)+";";
+  if(stopZoomCache&&key===stopZoomKey) return stopZoomCache;
+  var raw=stops.map(function(s,i){
+    var zIn=i>0?zoomForLeg(stops[i-1],s).end:null;
+    var zOut=i<stops.length-1?zoomForLeg(s,stops[i+1]).end:null;
+    if(zIn&&zOut) return Math.sqrt(zIn*zOut);
+    return zIn||zOut||zoomForLeg(s,s).end;
+  });
+  /* One smoothing pass in log space across neighbouring stops, so a
+     short hop between two long legs (or vice versa) doesn't make the
+     camera pump in and out at every stop — zoom becomes one glide
+     across the whole route instead of a per-leg decision. */
+  var logRaw=raw.map(function(z){ return Math.log(z); });
+  stopZoomCache=raw.map(function(z,i){
+    var prev=logRaw[Math.max(0,i-1)], next=logRaw[Math.min(raw.length-1,i+1)];
+    var wPrev=i>0?0.28:0, wNext=i<raw.length-1?0.28:0;
+    return Math.exp(prev*wPrev+logRaw[i]*(1-wPrev-wNext)+next*wNext);
+  });
+  stopZoomKey=key;
+  return stopZoomCache;
 }
-function smoothBump(p){ return p<0.5?easeInOut(p*2):easeInOut(2-p*2); }
+function stopZoom(i){ return stopZooms()[i]||2.1; }
+/* sin^2 bump: infinitely smooth (the old piecewise smootherstep bump
+   had a jerk kink at its midpoint) with a gentler peak velocity. */
+function smoothBump(p){ var s=Math.sin(Math.PI*clamp(p,0,1)); return s*s; }
 function cameraAt(seg, p){
   var stops=state.stops;
   if(!stops.length) return {lat:22,lng:8,zoom:1.05,tilt:0.86};
   if(seg.type==="intro"){
     var f=stops[0], z=stopZoom(0);
-    return {lat:f.lat, lng:f.lng, zoom:lerpZoom(z*0.45,z,easeInOut(p)), tilt:lerp(0.95,0.84,easeInOut(p))};
+    return {lat:f.lat, lng:f.lng, zoom:lerpZoom(Math.min(z*0.45,3.2),z,easeInOut(p)), tilt:lerp(0.95,0.84,easeInOut(p))};
   }
   if(seg.type==="outro"){
     var l=stops[stops.length-1], z2=stopZoom(stops.length-1);
@@ -791,21 +830,27 @@ function cameraAt(seg, p){
   }
   if(seg.type==="dwell"){
     var s=stops[seg.index];
-    return {lat:s.lat,lng:s.lng,zoom:stopZoom(seg.index)*(1+(state.reducedMotion?0:smoothBump(p)*0.035)),tilt:0.84};
+    /* Gentle breathing zoom while the photo holds; amplitude scales
+       with pace so on a 93-stop route it doesn't pulse every stop. */
+    var amp=0.035*Math.min(1,(timeline&&timeline.paceScale)||1);
+    return {lat:s.lat,lng:s.lng,zoom:stopZoom(seg.index)*(1+(state.reducedMotion?0:smoothBump(p)*amp)),tilt:0.84};
   }
   /* fly: log-zoom glides from this stop's zoom to the next stop's,
-     dipping toward the leg's wide shot mid-flight (never zooming in
-     past either dwell), as one smooth valley instead of two eased
-     halves that hesitated at the midpoint. */
+     easing toward the leg's own framing mid-flight as one smooth
+     valley/ridge. The excursion is capped in proportion to the leg's
+     duration, so zoom velocity stays bounded however short the hop:
+     a long leg between tight dwells follows the vehicle like a
+     tracking shot instead of zooming all the way out and back. */
   var a=stops[seg.index], b=stops[seg.index+1], e=easeInOut(p);
   var logZ0=Math.log(stopZoom(seg.index)), logZ1=Math.log(stopZoom(seg.index+1));
-  var dip=Math.max(0,(logZ0+logZ1)/2-Math.log(zoomForLeg(a,b).mid));
+  var excursion=clamp(Math.log(zoomForLeg(a,b).mid)-(logZ0+logZ1)/2,
+    -clamp(seg.dur*0.34,0.12,0.85),clamp(seg.dur*0.22,0.08,0.45));
   var gc=gcPoint(a,b,e);
   return {
     lat: gc.lat,
     lng: gc.lng,
-    zoom: Math.exp(lerp(logZ0,logZ1,e)-dip*(state.reducedMotion?0.25:1)*smoothBump(p)),
-    tilt: 0.84 - smoothBump(p)*0.07
+    zoom: Math.exp(lerp(logZ0,logZ1,e)+excursion*(state.reducedMotion?0.3:1)*smoothBump(p)),
+    tilt: 0.84 - smoothBump(p)*(state.reducedMotion?0.02:0.05)
   };
 }
 /* ---- great-circle + globe (orthographic) ---- */
@@ -833,16 +878,16 @@ function project(lat,lng,cam,alt){
     var cosc=Math.sin(phi0)*Math.sin(phi)+Math.cos(phi0)*Math.cos(phi)*Math.cos(dl);
     var R=globeRadius(cam)*(alt||1);
     return { x:W/2+R*Math.cos(phi)*Math.sin(dl),
-             y:H*0.46-R*(Math.cos(phi0)*Math.sin(phi)-Math.sin(phi0)*Math.cos(phi)*Math.cos(dl)),
+             y:H*0.45-R*(Math.cos(phi0)*Math.sin(phi)-Math.sin(phi0)*Math.cos(phi)*Math.cos(dl)),
              visible:cosc>0.001, cosc:cosc };
   }
   var scale=(W/360)*cam.zoom;
   return { x: W/2 + wrapDelta(lng-cam.lng)*scale,
-           y: H*0.46 - (lat-cam.lat)*scale*cam.tilt, visible:true, cosc:1 };
+           y: H*0.45 - (lat-cam.lat)*scale*cam.tilt, visible:true, cosc:1 };
 }
 function drawGlobe(cam){
   ctx.fillStyle=BLUE; ctx.fillRect(0,0,W,H);
-  var R=globeRadius(cam), cx=W/2, cy=H*0.46;
+  var R=globeRadius(cam), cx=W/2, cy=H*0.45;
   /* sphere body + soft limb shading */
   var grad=ctx.createRadialGradient(cx-R*0.35,cy-R*0.4,R*0.1,cx,cy,R);
   grad.addColorStop(0,"rgba(255,255,255,0.55)");
@@ -885,14 +930,15 @@ function drawMap(cam){
     [-360,0,360].forEach(function(off){
       if(bb[2]+off<cam.lng-viewHalfLng||bb[0]+off>cam.lng+viewHalfLng) return;
       ctx.beginPath();
-      var prevLng=null, lastX=0, lastY=0;
+      var prevLng=null;
       poly.forEach(function(pt,i){
         var x=W/2+(pt[0]+off-cam.lng)*scale;
-        var y=H*0.46-(pt[1]-cam.lat)*scale*cam.tilt;
-        if(i===0||Math.abs(pt[0]-prevLng)>180){ ctx.moveTo(x,y); lastX=x; lastY=y; }
-        else if(Math.abs(x-lastX)+Math.abs(y-lastY)>=1.3||i===poly.length-1){
-          ctx.lineTo(x,y); lastX=x; lastY=y;
-        }
+        var y=H*0.45-(pt[1]-cam.lat)*scale*cam.tilt;
+        /* Every vertex, every frame: dropping near-duplicate points by
+           screen distance made coastline segments pop in and out as
+           the camera moved, so coasts shimmered during the glide. */
+        if(i===0||Math.abs(pt[0]-prevLng)>180) ctx.moveTo(x,y);
+        else ctx.lineTo(x,y);
         prevLng=pt[0];
       });
       ctx.closePath();
@@ -936,44 +982,80 @@ function arcPointAt(a,b,cam,t){
 }
 function arcHeadAt(a,b,cam,t){
   var pt=arcPointAt(a,b,cam,t);
-  var q1=arcPointAt(a,b,cam,Math.max(0,t-0.012)), q2=arcPointAt(a,b,cam,Math.min(1,t+0.012));
+  /* Heading from a wider tangent window so the vehicle banks smoothly
+     instead of twitching with each frame's projection change. */
+  var q1=arcPointAt(a,b,cam,Math.max(0,t-0.025)), q2=arcPointAt(a,b,cam,Math.min(1,t+0.025));
   pt.dx=q2.x-q1.x; pt.dy=q2.y-q1.y;
+  pt.lift=Math.sin(Math.PI*clamp(t,0,1));
   return pt;
 }
 function traceArc(a,b,cam,upto){
-  var n=44, started=false;
+  /* Fixed sample points along the whole arc, revealed up to `upto`:
+     resampling the partial arc every frame made the drawn curve
+     morph as it grew. Now the revealed arc is stable and only the
+     tip extends, exactly under the vehicle. */
+  var n=72, started=false;
   for(var i=0;i<=n;i++){
-    var t=upto*i/n, pt=arcPointAt(a,b,cam,t);
+    var t=i/n;
+    if(t>upto) break;
+    var pt=arcPointAt(a,b,cam,t);
     if(state.mapMode==="globe"&&!pt.visible){ started=false; continue; }
     if(!started){ ctx.moveTo(pt.x,pt.y); started=true; } else ctx.lineTo(pt.x,pt.y);
+  }
+  if(upto>0&&upto<1){
+    var head=arcPointAt(a,b,cam,upto);
+    if(!(state.mapMode==="globe"&&!head.visible)){
+      if(!started) ctx.moveTo(head.x,head.y); else ctx.lineTo(head.x,head.y);
+    }
   }
 }
 function drawRoute(seg,p,cam,occluders){
   occluders=occluders||[];
-  /* The polaroid is the top layer: any pin, label or vehicle that would
-     fall underneath a photo card is not drawn at all, so nothing ever
-     shows on top of (or bleeding through) the picture. */
+  /* The polaroid is the top layer. Under an opaque card, pins/labels/
+     vehicle are drawn normally and the card simply covers them, so
+     they slide behind the photo instead of popping out of existence
+     at its edge. Only while a card is translucent (fading in/out) are
+     they skipped, so nothing bleeds through the picture. */
   function underCard(x,y,pad){
     for(var oi=0;oi<occluders.length;oi++)
-      if(pointInPolaroid(x,y,occluders[oi],pad)) return true;
+      if(occluders[oi].alpha<0.985&&pointInPolaroid(x,y,occluders[oi],pad)) return true;
     return false;
   }
   function rectUnderCard(x,y,w,h){
     for(var oi=0;oi<occluders.length;oi++)
-      if(rectUnderPolaroid(x,y,w,h,occluders[oi])) return true;
+      if(occluders[oi].alpha<0.985&&rectUnderPolaroid(x,y,w,h,occluders[oi])) return true;
     return false;
   }
   var stops=state.stops;
-  /* Single clean route: only the leg being travelled is drawn, as one
-     thick navy arc. No dotted history of finished legs, no underlay,
-     halo or glow — the map stays uncluttered however long the year. */
+  function strokeArc(a,b,upto,alpha){
+    if(alpha<=0.01||upto<=0) return;
+    ctx.save(); ctx.globalAlpha=clamp(alpha,0,1);
+    ctx.beginPath(); traceArc(a,b,cam,upto);
+    ctx.strokeStyle=NAVY; ctx.lineWidth=5.5; ctx.lineCap="round"; ctx.lineJoin="round"; ctx.stroke();
+    ctx.restore();
+  }
+  /* One clean arc at a time — no dotted history. The arc draws on
+     under the vehicle, stays through the destination dwell (so it
+     doesn't vanish the instant you land), then fades as the next leg
+     draws on. */
   if(seg.type==="fly"&&stops[seg.index+1]){
     var i=seg.index;
-    ctx.beginPath(); traceArc(stops[i],stops[i+1],cam,p);
-    ctx.strokeStyle=NAVY; ctx.lineWidth=5.5; ctx.lineCap="round"; ctx.lineJoin="round"; ctx.stroke();
-    var head=arcHeadAt(stops[i],stops[i+1],cam,p);
-    var vFade=easeInOut(clamp(p*seg.dur/0.14,0,1))*easeInOut(clamp((1-p)*seg.dur/0.08,0,1));
-    if(head.visible!==false&&!rectUnderCard(head.x-30,head.y-30,60,60)) drawVehicle(head, stops[i].mode, vFade);
+    if(i>0) strokeArc(stops[i-1],stops[i],1,0.9*(1-easeInOut(clamp(p/0.35,0,1))));
+    /* Vehicle rides the same eased progress as the camera centre, so
+       it accelerates out of the pin and settles into the next one
+       instead of launching at full speed while the camera eases. */
+    var e=easeInOut(p);
+    strokeArc(stops[i],stops[i+1],e,1);
+    var head=arcHeadAt(stops[i],stops[i+1],cam,e);
+    var fadeIn=Math.min(0.14,seg.dur*0.3), fadeOut=Math.min(0.08,seg.dur*0.2);
+    var vFade=easeInOut(clamp(p*seg.dur/fadeIn,0,1))*easeInOut(clamp((1-p)*seg.dur/fadeOut,0,1));
+    if(head.visible!==false&&!rectUnderCard(head.x-38,head.y-38,76,76))
+      drawVehicle(head, stops[i].mode, vFade);
+  } else if(seg.type==="dwell"&&seg.index>0){
+    strokeArc(stops[seg.index-1],stops[seg.index],1,0.9);
+  } else if(seg.type==="outro"&&stops.length>1){
+    strokeArc(stops[stops.length-2],stops[stops.length-1],1,
+      0.9*(1-easeInOut(clamp(p/0.3,0,1))));
   }
   var emphasis=stops.map(function(_,i){
     if(seg.type==="dwell") return seg.index===i?1:0;
@@ -989,33 +1071,54 @@ function drawRoute(seg,p,cam,occluders){
   var pinPts={};
   stops.forEach(function(s,i){
     var pt=project(s.lat,s.lng,cam); pinPts[i]=pt;
-    /* Only the current leg's pins: past/future stops stay off the map. */
-    if(emphasis[i]<0.02) return;
+    /* Only the current leg's pins: past/future stops stay off the map.
+       Pins fade with emphasis instead of popping in at a threshold. */
+    if(emphasis[i]<0.005) return;
     if(!pt.visible||pt.x<-80||pt.x>W+80||pt.y<-60||pt.y>H+60) return;
     if(underCard(pt.x,pt.y,16)) return;
+    ctx.save();
+    ctx.globalAlpha=easeInOut(clamp(emphasis[i]/0.25,0,1));
     ctx.beginPath(); ctx.arc(pt.x,pt.y,6+3*emphasis[i],0,7);
     ctx.fillStyle=mixHex("#FFFFFF",PEACHD.charAt(0)==="#"?PEACHD:"#FF9EBB",emphasis[i]); ctx.fill();
     ctx.lineWidth=3; ctx.strokeStyle=NAVY; ctx.stroke();
-  });
-  /* One label at a time — the current stop (mid-flight it hands over
-     from origin to destination). Non-current labels never show. */
-  if(state.showLabels) stops.forEach(function(s,i){
-    if(emphasis[i]<0.5) return;
-    var pt=pinPts[i];
-    if(!pt.visible||pt.x<-80||pt.x>W+80||pt.y<-60||pt.y>H+60) return;
-    var label=stopLabel(s), size=17+4*emphasis[i];
-    ctx.font=canvasFont(800,size);
-    var labelW=ctx.measureText(label).width;
-    if(rectUnderCard(pt.x-labelW/2-4,pt.y-18-size,labelW+8,size+10)
-       ||underCard(pt.x,pt.y,16)) return;
-    ctx.save(); ctx.globalAlpha=clamp(emphasis[i]*1.6,0,1);
-    ctx.font=canvasFont(800,size);
-    ctx.textAlign="center";
-    ctx.lineWidth=5; ctx.strokeStyle=hexA(BLUE.charAt(0)==="#"?BLUE:"#A9D9F7",0.92);
-    ctx.strokeText(label,pt.x,pt.y-18);
-    ctx.fillStyle=NAVY; ctx.fillText(label,pt.x,pt.y-18);
     ctx.restore();
   });
+  /* Labels crossfade origin -> destination mid-flight instead of
+     swapping at the halfway point. When the two pins are close on
+     screen the origin label drifts up out of the way (a continuous
+     function of pin separation, so it never jumps), and labels are
+     kept inside the frame edges. */
+  if(state.showLabels){
+    var labels=[];
+    stops.forEach(function(s,i){
+      var labelAlpha=easeInOut(clamp((emphasis[i]-0.3)/0.4,0,1));
+      if(labelAlpha<=0.01) return;
+      var pt=pinPts[i];
+      if(!pt.visible||pt.x<-80||pt.x>W+80||pt.y<-60||pt.y>H+60) return;
+      var label=stopLabel(s), size=17+4*emphasis[i];
+      ctx.font=canvasFont(800,size);
+      labels.push({ i:i,pt:pt,label:label,size:size,alpha:labelAlpha,
+                    w:ctx.measureText(label).width,dy:0 });
+    });
+    if(labels.length===2){
+      var sep=Math.hypot(labels[0].pt.x-labels[1].pt.x,labels[0].pt.y-labels[1].pt.y);
+      var crowd=easeInOut(clamp((190-sep)/190,0,1));
+      labels[0].dy=-30*crowd; /* origin label rises clear of the destination's */
+    }
+    labels.forEach(function(L){
+      var cx=clamp(L.pt.x,L.w/2+10,Math.max(L.w/2+10,W-L.w/2-10));
+      var cy=L.pt.y-18+L.dy;
+      if(rectUnderCard(cx-L.w/2-4,cy-L.size,L.w+8,L.size+10)
+         ||underCard(L.pt.x,L.pt.y,16)) return;
+      ctx.save(); ctx.globalAlpha=L.alpha;
+      ctx.font=canvasFont(800,L.size);
+      ctx.textAlign="center";
+      ctx.lineWidth=5; ctx.strokeStyle=hexA(BLUE.charAt(0)==="#"?BLUE:"#A9D9F7",0.92);
+      ctx.strokeText(L.label,cx,cy);
+      ctx.fillStyle=NAVY; ctx.fillText(L.label,cx,cy);
+      ctx.restore();
+    });
+  }
 }
 function drawVehicle(head,mode,alpha){
   alpha=(alpha==null?1:clamp(alpha,0,1));
@@ -1023,11 +1126,15 @@ function drawVehicle(head,mode,alpha){
   var ang=Math.atan2(head.dy,head.dx);
   ctx.save();
   ctx.globalAlpha=alpha;
-  /* shadow */
-  ctx.beginPath(); ctx.ellipse(head.x,head.y+22,18,6,0,0,7);
-  ctx.fillStyle="rgba(19,41,75,0.18)"; ctx.fill();
+  /* Size and shadow ease with arc altitude: smaller at the pins,
+     larger mid-flight, shadow dropping away as it climbs. */
+  var lift=state.reducedMotion?0:clamp(head.lift||0,0,1);
+  var vScale=0.88+0.24*lift;
+  ctx.beginPath();
+  ctx.ellipse(head.x,head.y+22+10*lift,18-5*lift,6-1.5*lift,0,0,7);
+  ctx.fillStyle="rgba(19,41,75,"+(0.18-0.07*lift)+")"; ctx.fill();
   if(mode==="plane"){
-    ctx.translate(head.x,head.y); ctx.rotate(ang+Math.PI/2); ctx.scale(1.6,1.6);
+    ctx.translate(head.x,head.y); ctx.rotate(ang+Math.PI/2); ctx.scale(1.6*vScale,1.6*vScale);
     ctx.beginPath();
     ctx.moveTo(0,-17); ctx.quadraticCurveTo(3.5,-8,3.5,1); ctx.lineTo(15,9); ctx.lineTo(15,13);
     ctx.lineTo(3.5,9.5); ctx.lineTo(3.5,14); ctx.lineTo(7,17.5); ctx.lineTo(7,20); ctx.lineTo(0,18);
@@ -1037,9 +1144,9 @@ function drawVehicle(head,mode,alpha){
     ctx.fillStyle="#fff"; ctx.fill(); ctx.lineWidth=1.6; ctx.strokeStyle="#13294B"; ctx.stroke();
     ctx.beginPath(); ctx.arc(0,-9,2.6,0,7); ctx.fillStyle=PEACHD; ctx.fill();
   } else {
-    ctx.beginPath(); ctx.arc(head.x,head.y,24,0,7);
+    ctx.beginPath(); ctx.arc(head.x,head.y,24*vScale,0,7);
     ctx.fillStyle="#fff"; ctx.fill(); ctx.lineWidth=2.6; ctx.strokeStyle="#13294B"; ctx.stroke();
-    ctx.font="27px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.font=Math.round(27*vScale)+"px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
     ctx.fillText(MODES[mode]||"✈️",head.x,head.y+1); ctx.textBaseline="alphabetic";
   }
   ctx.restore();
@@ -1053,12 +1160,14 @@ function roundRect(x,y,w,h,r){
    the real-time export all sample the exact same motion): the pop is
    arrival-timed — it starts growing out of its pin exactly when the
    leg lands (dwell start), never before, peaks at ~1.04 scale a beat
-   after touchdown, holds dead still, then shrinks and fades back
-   toward the pin across the next departure. */
-var POP_IN=0.85, POP_OUT=0.55, POP_OUT_LEAD=0.12;
-/* TikTok/Reels safe zone: on 9:16 the bottom ~17% sits under the
-   caption/progress UI, so the bottom card (and polaroid) end above it. */
-function bottomSafePx(){ return state.aspect==="9:16"?Math.round(H*0.17):26; }
+   after touchdown, holds at full size for the whole dwell, then
+   shrinks back into its pin across the departure itself. */
+var POP_IN=0.85, POP_OUT=0.55;
+/* Composition: no top pill (the title card already says it), bottom
+   card anchored low and slim so the map gets the frame, still ending
+   above the TikTok caption/progress zone on 9:16. */
+function bottomSafePx(){ return state.aspect==="9:16"?Math.round(H*0.135):26; }
+function bottomCardH(){ return 112; }
 function polaroidState(stop,index,t){
   var d=timeline.dwells&&timeline.dwells[index];
   if(!d) return null;
@@ -1067,28 +1176,34 @@ function polaroidState(stop,index,t){
      lagging a stop behind. Pace is 1 up to 25 stops: unchanged there. */
   var pace=timeline.paceScale||1;
   /* Floor the pop durations: on a 93-stop route the pace-scaled pop-in
-     was ~0.28 timeline seconds (~4 frames at 30fps export), so the
-     spring read as a step. Floors keep ~14 frames of spring at 60fps
-     (2x) while the card still settles inside its dwell — by the time
-     pop-out starts the spring is within 1% of settled. Total timeline
-     length is unchanged. */
+     was ~0.28 timeline seconds, so the spring read as a step. Floors
+     keep ~16 frames of spring at 60fps (2x). Pop-out is capped to the
+     departing leg so the card has shrunk into its pin before the
+     next photo pops, however short the hop. */
   var dwellDur=d.end-d.start;
   var popIn=Math.max(POP_IN*pace,Math.min(0.55,dwellDur*1.15));
-  var popOut=Math.max(POP_OUT*pace,0.34);
+  var popOut=clamp(Math.max(POP_OUT*pace,0.38),0.25,Math.max(0.25,(d.flyDur||POP_OUT)*0.92));
   var sign=stopHash(stop)%2?-1:1, finalRot=sign*0.045;
   var inStart=d.start;
   /* Beat sync may nudge a pop onto a later beat, never before arrival. */
   if(typeof beatShiftFor==="function") inStart+=Math.max(0,beatShiftFor(index,d.start));
-  var outStart=d.end-POP_OUT_LEAD*pace, outEnd=outStart+popOut;
+  var outStart=d.end, outEnd=outStart+popOut; /* hold through departure */
   if(t<inStart||t>=outEnd) return null;
   if(t<outStart){
     var x=clamp((t-inStart)/popIn,0,1), f=springSettle(x);
-    return { scale:0.6+0.4*f, alpha:easeInOut(clamp(x/0.32,0,1)),
+    return { scale:0.6+0.4*f, alpha:easeInOut(clamp(x/0.42,0,1)),
              rot:lerp(-sign*0.03,finalRot,f), finalRot:finalRot };
   }
-  var y=clamp((t-outStart)/popOut,0,1), e=easeInOut(y);
-  return { scale:lerp(1,0.62,e), alpha:1-easeInOut(clamp((y-0.35)/0.65,0,1)),
-           rot:finalRot+sign*0.05*e, finalRot:finalRot };
+  var y=clamp((t-outStart)/popOut,0,1);
+  var e=0.5-0.5*Math.cos(Math.PI*y); /* cosine: gentler peak velocity than smootherstep */
+  /* Shrink from wherever the spring had actually got to (on long
+     routes pop-out can begin a hair before it fully settles) all the
+     way down into the pin, fading only at the very end. */
+  var fOut=springSettle(clamp((outStart-inStart)/popIn,0,1));
+  return { scale:lerp(0.6+0.4*fOut,0.22,e),
+           alpha:0.5+0.5*Math.cos(Math.PI*clamp((y-0.45)/0.55,0,1)),
+           rot:lerp(lerp(-sign*0.03,finalRot,fOut),finalRot+sign*0.02,e),
+           finalRot:finalRot };
 }
 function stopPhotos(stop){
   if(stop.photos&&stop.photos.length) return stop.photos.slice(0,3);
@@ -1106,11 +1221,11 @@ function polaroidGeom(stop,cam,anim){
   /* Big portrait polaroid: ~58% of frame width, 3:4 photo area,
      capped so it always clears the bottom card + TikTok safe zone. */
   var captionH=58, pad=12;
-  var cardTop=H-bottomSafePx()-124;
-  var pw=Math.min(W*0.58,((cardTop-118)-captionH-pad*2)*0.75+pad*2);
+  var cardTop=H-bottomSafePx()-bottomCardH();
+  var pw=Math.min(W*0.58,((cardTop-84)-captionH-pad*2)*0.75+pad*2);
   var iw=pw-pad*2, ih=iw*4/3, ph=ih+pad*2+captionH;
   var targetX=clamp(pt.x,pw/2+14,W-pw/2-14);
-  var targetY=clamp(pt.y-30,ph/2+104,Math.max(ph/2+104,cardTop-14-ph/2));
+  var targetY=clamp(pt.y-30,ph/2+64,Math.max(ph/2+64,cardTop-14-ph/2));
   /* True on-screen centre: drawPolaroid scales/rotates about the pin,
      so mid-spring the centre sits between pin and target, not on the
      target. Occlusion tests must use this centre or pins bleed
@@ -1153,19 +1268,22 @@ function pointInPolaroid(x,y,g,pad){
       && Math.abs(ly)<=g.ph*g.scale/2+(pad||0);
 }
 /* Downscale each photo once to about the size the card actually shows
-   (<=960px wide) and reuse it every frame — scaling a full-res phone
-   photo on every frame is what made the pop judder on slower devices. */
+   at the current canvas scale and reuse it every frame — scaling a
+   full-res phone photo on every frame is what made the pop judder on
+   slower devices, and a 960px bitmap in a 540px preview was wasted
+   work. Regenerated once when the export scale changes. */
 function photoBitmap(img){
   if(!img||!img.width) return img;
-  if(img._wlBmp) return img._wlBmp;
-  if(img.width<=960){ img._wlBmp=img; return img; }
+  var target=Math.round(clamp(W*0.85*canvasScale,480,1600));
+  if(img.width<=target) return img;
+  if(img._wlBmp&&img._wlBmpW>=target&&img._wlBmpW<=target*1.6) return img._wlBmp;
   try{
     var c=document.createElement("canvas");
-    c.width=960; c.height=Math.max(1,Math.round(960*img.height/img.width));
+    c.width=target; c.height=Math.max(1,Math.round(target*img.height/img.width));
     var g=c.getContext("2d");
     g.imageSmoothingEnabled=true; g.imageSmoothingQuality="high";
     g.drawImage(img,0,0,c.width,c.height);
-    img._wlBmp=c; return c;
+    img._wlBmp=c; img._wlBmpW=target; return c;
   }catch(e){ return img; }
 }
 function drawPolaroid(stop,cam,anim,geom){
@@ -1247,47 +1365,71 @@ function fmtDate(iso){
 }
 function drawChrome(seg,p){
   var stops=state.stops, st=stats();
-  /* title pill — below TikTok's top UI on 9:16 */
-  var topY=state.aspect==="9:16"?Math.round(H*0.055):22;
-  var label=(state.year+" "+state.title).trim().toUpperCase();
-  ctx.font=canvasFont(800,14);
-  var tw=ctx.measureText(label).width;
-  ctx.fillStyle=PILL_BG; roundRect(18,topY,tw+34,36,18); ctx.fill();
-  ctx.beginPath(); ctx.arc(36,topY+18,4.5,0,7); ctx.fillStyle=PEACH; ctx.fill();
-  ctx.fillStyle=PILL_TEXT; ctx.textAlign="left"; ctx.fillText(label,48,topY+23);
-  if(seg.type==="intro"||seg.type==="outro"||!stops.length||!state.showCard) return;
-  /* Bottom card: bigger type, transport + miles + leg x/total, ending
-     above the TikTok caption zone and clear of the right icon rail. */
-  var a,b,legIdx,mi;
-  if(seg.type==="fly"){ a=stops[seg.index]; b=stops[seg.index+1]; legIdx=seg.index+1; mi=seg.miles; }
-  else if(seg.index>0){ /* dwell: the leg you just arrived on, matching the pop */
-    a=stops[seg.index-1]; b=stops[seg.index]; legIdx=seg.index; mi=haversineMiles(a,b);
-  } else { a=stops[0]; b=stops[1]||a; legIdx=1; mi=b!==a?haversineMiles(a,b):0; }
-  var cardH=124, cardX=18, cardW=state.aspect==="9:16"?W-104:W-36;
-  var cardY=H-bottomSafePx()-cardH;
+  /* No top title pill: the intro/outro cards carry the title, and the
+     pill just sat on the map for the whole film. The bottom card is
+     anchored low and slim, clear of the right icon rail, ending above
+     the TikTok caption zone. Its leg text crossfades on departure
+     (instead of swapping instantly) and the whole card fades/rises in
+     after the intro and sinks away into the outro. */
+  if(!stops.length||!state.showCard) return;
+  function legInfo(a,b,legIdx,mi){ return {a:a,b:b,legIdx:legIdx,mi:mi}; }
+  function dwellInfo(idx){
+    if(idx>0) return legInfo(stops[idx-1],stops[idx],idx,haversineMiles(stops[idx-1],stops[idx]));
+    var b=stops[1]||stops[0];
+    return legInfo(stops[0],b,1,b!==stops[0]?haversineMiles(stops[0],b):0);
+  }
+  var info, prevInfo=null, blend=1, cardAlpha=1;
+  if(seg.type==="intro"){
+    info=dwellInfo(0);
+    cardAlpha=easeInOut(clamp((p-0.82)/0.18,0,1));
+  } else if(seg.type==="outro"){
+    info=dwellInfo(stops.length-1);
+    cardAlpha=1-easeInOut(clamp((state.time-seg.start)/0.45,0,1));
+  } else if(seg.type==="fly"&&stops[seg.index+1]){
+    info=legInfo(stops[seg.index],stops[seg.index+1],seg.index+1,seg.miles);
+    if(seg.index>0){
+      prevInfo=dwellInfo(seg.index);
+      blend=easeInOut(clamp((state.time-seg.start)/Math.min(0.35,seg.dur*0.5),0,1));
+    }
+  } else {
+    info=dwellInfo(seg.index||0);
+  }
+  if(cardAlpha<=0.01) return;
+  var cardH=bottomCardH(), cardX=18, cardW=state.aspect==="9:16"?W-104:W-36;
+  var cardY=H-bottomSafePx()-cardH+(1-cardAlpha)*14;
+  ctx.save(); ctx.globalAlpha=cardAlpha;
   ctx.fillStyle="rgba(19,41,75,0.12)";
   roundRect(cardX-2,cardY+7,cardW+4,cardH,24); ctx.fill();
   ctx.fillStyle=CARD_FILL; roundRect(cardX,cardY,cardW,cardH,22); ctx.fill();
-  ctx.textAlign="left"; ctx.fillStyle=NAVY;
-  var route = a===b
-    ? stopLabel(a)+(a.flag?" "+a.flag:"")
-    : stopLabel(a)+"  →  "+stopLabel(b)+(b.flag?" "+b.flag:"");
-  var routeSize=26; ctx.font=canvasFont(900,routeSize);
-  while(ctx.measureText(route).width>cardW-40&&routeSize>15){ routeSize-=1.5; ctx.font=canvasFont(900,routeSize); }
-  ctx.fillText(route,cardX+20,cardY+42);
-  ctx.font="700 16.5px Montserrat, sans-serif"; ctx.fillStyle=MUTEDC;
-  var bits=[];
-  if(b!==a) bits.push(MODES[a.mode]+" "+MODE_LABEL[a.mode]);
-  if(mi) bits.push(fmtDist(mi));
-  if(state.showDates){ var dt=fmtDate(b.date); if(dt)bits.push(dt); }
-  bits.push("Leg "+legIdx+"/"+Math.max(st.legs,1));
-  var bitsText=bits.join("   ·   "), bitsSize=16.5;
-  while(ctx.measureText(bitsText).width>cardW-40&&bitsSize>11){ bitsSize-=1; ctx.font="700 "+bitsSize+"px Montserrat, sans-serif"; }
-  ctx.fillText(bitsText,cardX+20,cardY+76);
+  function cardText(inf,alpha){
+    if(alpha<=0.01) return;
+    var a=inf.a, b=inf.b;
+    ctx.save(); ctx.globalAlpha=cardAlpha*alpha;
+    ctx.textAlign="left"; ctx.fillStyle=NAVY;
+    var route = a===b
+      ? stopLabel(a)+(a.flag?" "+a.flag:"")
+      : stopLabel(a)+"  →  "+stopLabel(b)+(b.flag?" "+b.flag:"");
+    var routeSize=26; ctx.font=canvasFont(900,routeSize);
+    while(ctx.measureText(route).width>cardW-40&&routeSize>15){ routeSize-=1.5; ctx.font=canvasFont(900,routeSize); }
+    ctx.fillText(route,cardX+20,cardY+40);
+    ctx.font="700 16.5px Montserrat, sans-serif"; ctx.fillStyle=MUTEDC;
+    var bits=[];
+    if(b!==a) bits.push(MODES[a.mode]+" "+MODE_LABEL[a.mode]);
+    if(inf.mi) bits.push(fmtDist(inf.mi));
+    if(state.showDates){ var dt=fmtDate(b.date); if(dt)bits.push(dt); }
+    bits.push("Leg "+inf.legIdx+"/"+Math.max(st.legs,1));
+    var bitsText=bits.join("   ·   "), bitsSize=16.5;
+    while(ctx.measureText(bitsText).width>cardW-40&&bitsSize>11){ bitsSize-=1; ctx.font="700 "+bitsSize+"px Montserrat, sans-serif"; }
+    ctx.fillText(bitsText,cardX+20,cardY+70);
+    ctx.restore();
+  }
+  if(prevInfo&&blend<1) cardText(prevInfo,1-blend);
+  cardText(info,blend);
   /* progress */
-  ctx.fillStyle=TRACK_COL; roundRect(cardX+20,cardY+94,cardW-40,8,4); ctx.fill();
+  ctx.fillStyle=TRACK_COL; roundRect(cardX+20,cardY+88,cardW-40,8,4); ctx.fill();
   var prog=clamp(state.time/timeline.total,0,1);
-  ctx.fillStyle=PEACHD; roundRect(cardX+20,cardY+94,(cardW-40)*prog,8,4); ctx.fill();
+  ctx.fillStyle=PEACHD; roundRect(cardX+20,cardY+88,(cardW-40)*prog,8,4); ctx.fill();
+  ctx.restore();
 }
 function drawTitleCard(seg,p){
   var st=stats(), isIntro=seg.type==="intro";
@@ -1484,9 +1626,12 @@ function exportFilename(ext,speed){
   return "wanderloop-"+(handle?handle+"-":"")+(state.year||"2026")+(speed?"-"+speed+"x":"")+"."+ext;
 }
 function exportBitrate(scale){
-  /* Generous bitrate so the default 1080x1920 export stays crisp on
-     TikTok/Reels re-encode instead of going soft. */
-  return scale>=4?45000000:scale>=2?24000000:scale>1?14000000:10000000;
+  /* 9 Mbps at the default 1080x1920 (was 24 — a 45s export was
+     ~135 MB). Flat map graphics and one photo card stay crisp at
+     8-10 Mbps, TikTok/Reels re-encode on upload anyway, and the file
+     is now ~50 MB for 45s. Frame rate is untouched: still exact
+     60 fps timestamps in the frame export, 60 fps capture realtime. */
+  return scale>=4?18000000:scale>=2?9000000:scale>1?6500000:4200000;
 }
 function updateExportEstimate(){
   var sel=document.getElementById("exportSpeedSelect");
@@ -1981,30 +2126,54 @@ function startFrameExport(job,onDone){
     }
     try{ encoder.configure(config); }
     catch(err){ encodeError=err; return finish(); }
+    /* Time-sliced rendering: work in ~12ms batches, then yield so the
+       progress bar paints and Cancel stays responsive even at 4K
+       (yielding every 6 frames froze the UI for hundreds of ms there,
+       and wasted yields at 1080p). A worker export isn't feasible
+       here without duplicating the whole renderer, fonts and photo
+       pipeline into an OffscreenCanvas worker; this keeps the exact
+       same frames with live progress and an ETA instead. */
+    var renderStartMs=(typeof performance!=="undefined"?performance.now():Date.now());
+    var lastNoteMs=0;
+    function nowMs(){ return typeof performance!=="undefined"?performance.now():Date.now(); }
     function step(i){
+      var batchStart=nowMs();
+      while(i<totalFrames&&!recCancelled&&!encodeError){
+        state.time=Math.min(i/fps*recSpeed,timeline.total-0.001);
+        render();
+        var frame;
+        try{
+          frame=new VideoFrame(canvas,{
+            timestamp:Math.round(i*1000000/fps),
+            duration:Math.round(1000000/fps) });
+          encoder.encode(frame,{ keyFrame:i%120===0 });
+          frame.close();
+        }catch(err){ encodeError=err; break; }
+        i++;
+        if(encoder.encodeQueueSize>10) break;
+        if(nowMs()-batchStart>12) break;
+      }
+      syncTransport();
+      var now=nowMs();
+      if(i>0&&i<totalFrames&&now-lastNoteMs>500){
+        lastNoteMs=now;
+        var elapsed=(now-renderStartMs)/1000;
+        var eta=elapsed>0.5?Math.max(0,Math.round((totalFrames-i)/(i/elapsed))):null;
+        exportNote.textContent="Rendering frame-by-frame at 60 fps ("+w+" × "+h
+          +") — frame "+i.toLocaleString()+" of "+totalFrames.toLocaleString()
+          +(eta!==null?" · about "+eta+"s left":"")
+          +". Your video will be exactly "+fmtTime(timeline.total/recSpeed)
+          +" at "+recSpeed+"×. Keep this tab open until it finishes.";
+      }
       if(recCancelled||encodeError||i>=totalFrames){
         if(recCancelled||encodeError) return Promise.resolve(finish());
         return encoder.flush().then(finish,function(err){
           encodeError=err; return finish();
         });
       }
-      state.time=Math.min(i/fps*recSpeed,timeline.total-0.001);
-      render();
-      var frame;
-      try{
-        frame=new VideoFrame(canvas,{
-          timestamp:Math.round(i*1000000/fps),
-          duration:Math.round(1000000/fps) });
-        encoder.encode(frame,{ keyFrame:i%120===0 });
-        frame.close();
-      }catch(err){ encodeError=err; return Promise.resolve(finish()); }
       var wait=encoder.encodeQueueSize>10
         ? waitEncoderDrain(encoder,4) : Promise.resolve();
-      if(i%6===0){
-        syncTransport();
-        wait=wait.then(yieldMacrotask);
-      }
-      return wait.then(function(){ return step(i+1); });
+      return wait.then(yieldMacrotask).then(function(){ return step(i); });
     }
     return step(0);
   });
