@@ -1809,12 +1809,13 @@ function exportFilename(ext,speed){
   return "wanderloop-"+(handle?handle+"-":"")+(state.year||"2026")+(speed?"-"+speed+"x":"")+"."+ext;
 }
 function exportBitrate(scale){
-  /* 9 Mbps at the default 1080x1920 (was 24 — a 45s export was
-     ~135 MB). Flat map graphics and one photo card stay crisp at
-     8-10 Mbps, TikTok/Reels re-encode on upload anyway, and the file
-     is now ~50 MB for 45s. Frame rate is untouched: still exact
-     60 fps timestamps in the frame export, 60 fps capture realtime. */
-  return scale>=4?18000000:scale>=2?9000000:scale>1?6500000:4200000;
+  /* 6 Mbps at the default 1080x1920 (was 9 — a 37s export was ~40 MB,
+     heavy to upload from a phone). Flat map graphics and one photo
+     card stay crisp at 5-6 Mbps and TikTok/Reels re-encode on upload
+     anyway; 37s now lands around ~28 MB. Frame rate is untouched:
+     still exact 60 fps timestamps in the frame export, 60 fps capture
+     realtime. Audio is 128 kbps (see the recorder options). */
+  return scale>=4?12000000:scale>=2?6000000:scale>1?4500000:2800000;
 }
 function updateExportEstimate(){
   var sel=document.getElementById("exportSpeedSelect");
@@ -1824,13 +1825,26 @@ function updateExportEstimate(){
     sel.options[i].textContent=v+"× · ~"+fmtTime(timeline.total/v);
   }
   var el=document.getElementById("exportEstimate");
+  var hasMusic=typeof musicLoaded==="function"&&musicLoaded();
+  var hasAudio=hasMusic||state.sfxOn;
+  /* Sound (music/SFX) can't be frame-stepped, so those exports record
+     in real time — say so before the user commits, not after. */
+  var sfxNote=document.getElementById("exportSfxNote");
+  if(sfxNote){
+    if(state.exportFormat!=="gif"&&hasAudio&&state.stops.length>=2){
+      sfxNote.textContent="⚠ "+(hasMusic&&state.sfxOn?"Music + sound effects record":state.sfxOn?"Sound effects record":"Music records")
+        +" in real time: exporting takes the full "+fmtTime(timeline.total/state.exportSpeed)
+        +" and can drop frames on a slower device. Turn sound off for an exact frame-by-frame 60 fps export.";
+      sfxNote.classList.add("on");
+    } else { sfxNote.textContent=""; sfxNote.classList.remove("on"); }
+  }
   if(state.stops.length<2){ el.textContent=""; return; }
   el.textContent = state.exportFormat==="gif"
     ? "GIF will run about "+fmtTime(timeline.total/state.exportSpeed)+" at "+state.exportSpeed+"× · 8 fps, max 480px, silent"
     : "Your download will run about "+fmtTime(timeline.total/state.exportSpeed)+" at "+state.exportSpeed+"×"
-      +" · 60 fps · ~"+Math.max(1,Math.round((exportBitrate(chosenScale())+(typeof musicLoaded==="function"&&musicLoaded()?192000:0))
+      +" · 60 fps · ~"+Math.max(1,Math.round((exportBitrate(chosenScale())+(hasAudio?128000:0))
         *(timeline.total/state.exportSpeed)/8/1048576))+" MB"
-      +(typeof musicLoaded==="function"&&musicLoaded()?" · with your music":"");
+      +(hasMusic?" · with your music":"")+(state.sfxOn?" · with sound effects":"");
 }
 function setExportControlsDisabled(disabled){
   document.getElementById("qualitySelect").disabled=disabled;
@@ -1979,7 +1993,7 @@ function startExport(job,onDone){
   }
   var bitrate=exportBitrate(canvasScale);
   try{
-    recorder=new MediaRecorder(stream,{mimeType:recMime,videoBitsPerSecond:bitrate,audioBitsPerSecond:192000});
+    recorder=new MediaRecorder(stream,{mimeType:recMime,videoBitsPerSecond:bitrate,audioBitsPerSecond:128000});
   }catch(err){
     /* Some Safari versions accept isTypeSupported but reject the options. */
     try{ recorder=new MediaRecorder(stream); recMime=recorder.mimeType||recMime; }
@@ -2002,9 +2016,12 @@ function startExport(job,onDone){
   document.getElementById("cancelExportBtn").style.display="";
   exportBtn.disabled=true; exportBtn.textContent="● Recording… 0%";
   setExportControlsDisabled(true);
-  exportNote.textContent = canvasScale>=4
+  exportNote.textContent = (canvasScale>=4
     ? "Recording in 4K (2160 × 3840) at "+recSpeed+"× — about "+fmtTime(timeline.total/recSpeed)+". Keep this tab in front until it finishes. Expect a large file; if it stutters on your phone, cancel and use 1080 × 1920 instead."
-    : "Recording at "+recSpeed+"× — about "+fmtTime(timeline.total/recSpeed)+". Keep this tab in front until it finishes.";
+    : "Recording at "+recSpeed+"× — about "+fmtTime(timeline.total/recSpeed)+". Keep this tab in front until it finishes.")
+    +((hasMusic||state.sfxOn)
+      ? " Sound records in real time, so this takes the full "+fmtTime(timeline.total/recSpeed)+" and may drop frames on a slower device."
+      : "");
   try{ recorder.start(250); }
   catch(err){
     state.recording=false; recBadge.classList.remove("on");
@@ -2440,6 +2457,7 @@ function syncSfxControls(){
   var v=document.getElementById("sfxVolume");
   if(v) v.value=Math.round(state.sfxVolume*100);
   if(sfxGain) sfxGain.gain.value=sfxLevel();
+  if(typeof updateExportEstimate==="function") updateExportEstimate();
 }
 function sfxPop(){
   if(!ensureSfx()) return;
@@ -2504,7 +2522,7 @@ document.addEventListener("pointerdown",function(){ ensureSfx(); },{ passive:tru
 document.getElementById("sfxBtn").addEventListener("click",function(){
   state.sfxOn=!state.sfxOn; syncSfxControls(); scheduleAutosave();
   if(state.sfxOn){ ensureSfx(); sfxPop(); }
-  toast(state.sfxOn?"🔊 Sound effects on — whoosh + pop, mixed into exports":"Sound effects off");
+  toast(state.sfxOn?"🔊 Sound effects on — exports with sound record in real time (see the note by Export)":"Sound effects off");
 });
 document.getElementById("sfxVolume").addEventListener("input",function(e){
   state.sfxVolume=e.target.value/100; syncSfxControls(); scheduleAutosave();
@@ -2585,6 +2603,21 @@ function updateStats(){
   document.getElementById("statCountries").textContent=st.countries;
   document.getElementById("statMiles").textContent=distValue(st.miles).toLocaleString();
   document.getElementById("statMilesLabel").textContent=state.units==="km"?"Kilometres":"Miles";
+  /* Places counts each city once; only airport-coded stops split a
+     city into separate places. Explain the gap when returns make the
+     places count smaller than the stop count. */
+  var cityCounts={}, dupCities=[];
+  state.stops.forEach(function(s){
+    if(s.code) return;
+    cityCounts[s.name]=(cityCounts[s.name]||0)+1;
+    if(cityCounts[s.name]===2) dupCities.push(s.name);
+  });
+  var placesHint=document.getElementById("placesHint");
+  if(placesHint) placesHint.textContent=dupCities.length
+    ? "Places counts each city once, so returns to "+dupCities.slice(0,3).join(", ")
+      +(dupCities.length>3?" and more":"")+" don't add to it. Different airports count separately — "
+      +"use codes like JFK, LGA and EWR instead of the city name to count each one."
+    : "";
   document.getElementById("durationLine").textContent = state.stops.length
     ? "Preview runs about "+fmtTime(timeline.total/state.speed)+" at "+state.speed+"× · download about "
       +fmtTime(timeline.total/state.exportSpeed)+" at "+state.exportSpeed+"×."
@@ -2937,27 +2970,76 @@ function parsePasteRoute(raw){
   });
   return { found:found, missing:missing, parts:parts };
 }
+/* Is the current route still an untouched example (demo or gallery
+   preset)? Any edit — a photo, a date change, an added/removed stop —
+   breaks the fingerprint, so a route the user has made their own is
+   never silently replaced. */
+function isExampleRoute(){
+  if(!state.stops.length) return false;
+  var routes=[DEMO_ROUTE];
+  if(typeof EXAMPLES!=="undefined"&&EXAMPLES)
+    EXAMPLES.forEach(function(ex){ routes.push(ex.stops); });
+  return routes.some(function(route){
+    return route.length===state.stops.length&&route.every(function(x,i){
+      var s=state.stops[i];
+      return s.name===x[0]&&s.date===x[1]&&s.mode===x[2]&&!s.code&&!s.displayName
+        &&!(s.photos&&s.photos.length)&&!s.photo;
+    });
+  });
+}
+var pendingPaste=null;
+function applyPaste(found,missing,replace){
+  pendingDayTripId=null;
+  pushHistory(replace?"Paste route (replace)":"Paste route");
+  if(replace){ state.tripId=newUuid(); state.stops=[]; }
+  found.forEach(function(item){
+    var prev=state.stops[state.stops.length-1];
+    if(prev&&item.mode) prev.mode=item.mode;
+    state.stops.push(makeStop(item.city,"","plane",item.code));
+  });
+  trackRouteStarted(); trackEvent("stop_added",{ count:found.length });
+  state.time=0; renderStops();
+  document.getElementById("pasteInput").value="";
+  document.getElementById("pasteConfirm").classList.remove("on");
+  pendingPaste=null;
+  var hint=document.getElementById("pasteHint");
+  hint.textContent=(replace?"Replaced the example route with ":"Added ")
+    +found.length+" stop"+(found.length===1?"":"s")+" · "+stats().places+" places."
+    +(missing.length?" Couldn't find: "+missing.join(", ")+" — add those by coordinates below."
+                    :" Now drop a photo on each one ✈");
+  toast((replace?"Your route is in — ":"Added ")+found.length+" stop"+(found.length===1?"":"s")+" ✈");
+}
 document.getElementById("pasteBtn").addEventListener("click",function(){
   var parsed=parsePasteRoute(document.getElementById("pasteInput").value);
   var found=parsed.found, missing=parsed.missing;
   if(!parsed.parts.length){ toast("Paste a route first — e.g. Paris → Versailles (train) → Paris (train)"); return; }
-  if(found.length){
-    pendingDayTripId=null;
-    pushHistory("Paste route");
-    found.forEach(function(item){
-      var prev=state.stops[state.stops.length-1];
-      if(prev&&item.mode) prev.mode=item.mode;
-      state.stops.push(makeStop(item.city,"","plane",item.code));
-    });
-    trackRouteStarted(); trackEvent("stop_added",{ count:found.length });
-    renderStops();
-    document.getElementById("pasteInput").value="";
+  if(!found.length){
+    document.getElementById("pasteHint").textContent="Couldn't find: "+missing.join(", ")+" — add those by coordinates below.";
+    toast("No matches in that list");
+    return;
   }
-  var hint=document.getElementById("pasteHint");
-  hint.textContent=missing.length
-    ? "Added "+found.length+". Couldn't find: "+missing.join(", ")+" — add those by coordinates below."
-    : "Added all "+found.length+" stops ✈ Now drop a photo on each one.";
-  toast(found.length?("Added "+found.length+" stop"+(found.length>1?"s":"")+" ✈"):"No matches in that list");
+  if(!state.stops.length||isExampleRoute()){ applyPaste(found,missing,state.stops.length>0); return; }
+  /* The user's own route: never append or replace without asking. */
+  pendingPaste={ found:found, missing:missing };
+  document.getElementById("pasteConfirmText").textContent=
+    "You already have a route with "+state.stops.length+" stop"+(state.stops.length===1?"":"s")
+    +". Replace it with these "+found.length+" pasted stop"+(found.length===1?"":"s")
+    +", or add them to the end? Undo can bring the old route back either way.";
+  document.getElementById("pasteConfirm").classList.add("on");
+});
+document.getElementById("pasteReplaceBtn").addEventListener("click",function(){
+  if(pendingPaste) applyPaste(pendingPaste.found,pendingPaste.missing,true);
+});
+document.getElementById("pasteAppendBtn").addEventListener("click",function(){
+  if(pendingPaste) applyPaste(pendingPaste.found,pendingPaste.missing,false);
+});
+document.getElementById("pasteCancelBtn").addEventListener("click",function(){
+  pendingPaste=null;
+  document.getElementById("pasteConfirm").classList.remove("on");
+  toast("Paste cancelled — your route is untouched");
+});
+document.getElementById("pasteInput").addEventListener("input",function(){
+  if(pendingPaste){ pendingPaste=null; document.getElementById("pasteConfirm").classList.remove("on"); }
 });
 var quick=["Paris","Tokyo","London","Bali","New York","Rome","Bangkok","Lisbon","Cancún","Seoul"];
 document.getElementById("quickChips").innerHTML=quick.map(function(n){
@@ -3361,25 +3443,136 @@ function base64UrlToBytes(str){
   for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
   return bytes;
 }
-/* Compact share payload: stops as arrays, short keys. v3 carries the trip
-   UUID + per-stop UUIDs (compact 22-char form) and permanent placeIds so
-   a shared trip keeps its identity; photo data/metadata never travels.
-   decodeShareData still reads v2 (pre-UUID) links — those stops are
-   upgraded with fresh UUIDs + derived placeIds on load. */
+/* Compact share payload. v4 is binary: a small JSON settings header
+   (non-defaults only, trip UUID kept) then per stop a flags byte, a
+   dataset index for known places (name/country/flag/coords are
+   re-derived, never repeated) or inline name/coords for custom
+   places, dates as day counts, mode in the flags. A 93-stop year
+   shrinks from ~15,000 characters to a few hundred, so QR codes fit
+   again. Per-stop UUIDs are minted fresh on load; photo data/metadata
+   never travels. decodeShareData still reads v3/v2 JSON links. */
+var SHARE_MODES=["plane","train","bus","car","ferry"];
+var PLACE_INDEX={};
+PLACES.forEach(function(pl,i){ PLACE_INDEX[pl.placeId]=i; });
+function shareDateDays(iso){
+  var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||"");
+  if(!m) return null;
+  return Math.round(Date.UTC(+m[1],+m[2]-1,+m[3])/86400000)-18262; /* days since 2020-01-01 */
+}
+function shareDaysDate(days){
+  var d=new Date((days+18262)*86400000);
+  if(isNaN(d.getTime())||d.getUTCFullYear()<1900||d.getUTCFullYear()>2200) throw new Error("bad share link");
+  function pad(n){ return (n<10?"0":"")+n; }
+  return d.getUTCFullYear()+"-"+pad(d.getUTCMonth()+1)+"-"+pad(d.getUTCDate());
+}
 /** @param {RouteData} data @returns {string} Compact base64url share payload. */
 function encodeShareData(data){
-  var compact={ v:3,tid:uuidToCompact(data.tripId),y:data.year,t:data.title,n:data.name,th:data.theme,a:data.aspect,f:data.exportFormat,
-    sp:data.speed,es:data.exportSpeed,u:data.units,mm:data.mapMode,
-    fo:data.font,tc:data.textColor,ac:data.accentColor,bc:data.bgColor,
-    o:[data.showCard?1:0,data.showLabels?1:0,data.showDates?1:0,0],wm:0,
-    s:data.stops.map(function(s){ return [uuidToCompact(s.id),s.placeId||"",s.name,s.country,s.flag,Math.round(s.lat*1000)/1000,Math.round(s.lng*1000)/1000,s.date||"",s.mode||"plane",s.endDate||"",s.code||"",s.displayName||""]; }) };
-  return bytesToBase64Url(new TextEncoder().encode(JSON.stringify(compact)));
+  var settings={};
+  var tid=uuidToCompact(data.tripId); if(tid) settings.tid=tid;
+  if(data.year&&data.year!=="2026") settings.y=data.year;
+  if(data.title&&data.title!=="MY YEAR IN TRAVEL") settings.t=data.title;
+  if(data.name) settings.n=data.name;
+  if(data.theme&&data.theme!=="blue") settings.th=data.theme;
+  if(data.aspect&&data.aspect!=="9:16") settings.a=data.aspect;
+  if(data.exportFormat&&data.exportFormat!=="video") settings.f=data.exportFormat;
+  if(data.speed&&data.speed!==2) settings.sp=data.speed;
+  if(data.exportSpeed&&data.exportSpeed!==2) settings.es=data.exportSpeed;
+  if(data.units&&data.units!=="mi") settings.u=data.units;
+  if(data.mapMode&&data.mapMode!=="flat") settings.mm=data.mapMode;
+  if(data.font&&data.font!=="montserrat") settings.fo=data.font;
+  if(data.textColor) settings.tc=data.textColor;
+  if(data.accentColor) settings.ac=data.accentColor;
+  if(data.bgColor) settings.bc=data.bgColor;
+  var opts=[data.showCard?1:0,data.showLabels?1:0,data.showDates?1:0,0];
+  if(opts[0]!==1||opts[1]!==1||opts[2]!==0) settings.o=opts;
+  var bytes=[4];
+  function varint(n){ n=Math.floor(Math.abs(n)); do{ var b=n%128; n=Math.floor(n/128); bytes.push(n?b|128:b); }while(n); }
+  function zigzag(n){ varint(n<0?-n*2-1:n*2); }
+  function str(v){ var b=new TextEncoder().encode(String(v||"")); varint(b.length); b.forEach(function(x){ bytes.push(x); }); }
+  var header=new TextEncoder().encode(JSON.stringify(settings));
+  varint(header.length); header.forEach(function(x){ bytes.push(x); });
+  var stops=(data.stops||[]).slice(0,200);
+  varint(stops.length);
+  stops.forEach(function(s){
+    var place=s.placeId?PLACE_BY_ID[s.placeId]:null;
+    var dataset=!!(place&&place.name===s.name&&place.country===s.country
+      &&Math.abs(place.lat-s.lat)<0.001&&Math.abs(place.lng-s.lng)<0.001);
+    var dateDays=shareDateDays(s.date), endDays=shareDateDays(s.endDate);
+    var code=/^[A-Z]{3}$/.test(s.code||"")?s.code:"";
+    var modeIdx=SHARE_MODES.indexOf(s.mode||"plane"); if(modeIdx<0) modeIdx=0;
+    var flags=(dataset?0:1)|(dateDays!==null?2:0)|(endDays!==null?4:0)
+      |(code?8:0)|(s.displayName?16:0)|(modeIdx<<5);
+    bytes.push(flags);
+    if(dataset) varint(PLACE_INDEX[s.placeId]);
+    else { str(s.name); str(s.country); str(s.flag); zigzag(Math.round(s.lat*1000)); zigzag(Math.round(s.lng*1000)); }
+    if(dateDays!==null) zigzag(dateDays);
+    if(endDays!==null) zigzag(endDays);
+    if(code) for(var i=0;i<3;i++) bytes.push(code.charCodeAt(i));
+    if(s.displayName) str(s.displayName);
+  });
+  return bytesToBase64Url(new Uint8Array(bytes));
+}
+function decodeShareDataV4(bytes){
+  var pos=1;
+  function byte(){ if(pos>=bytes.length) throw new Error("bad share link"); return bytes[pos++]; }
+  function varint(){
+    var n=0, mult=1;
+    for(var i=0;i<6;i++){ var b=byte(); n+=(b&127)*mult; if(!(b&128)) return n; mult*=128; }
+    throw new Error("bad share link");
+  }
+  function zigzag(){ var n=varint(); return n%2?-(n+1)/2:n/2; }
+  function str(){
+    var len=varint();
+    if(len>200||pos+len>bytes.length) throw new Error("bad share link");
+    var v=new TextDecoder().decode(bytes.subarray(pos,pos+len)); pos+=len; return v;
+  }
+  var headerLen=varint();
+  if(headerLen>2000||pos+headerLen>bytes.length) throw new Error("bad share link");
+  var settings=JSON.parse(new TextDecoder().decode(bytes.subarray(pos,pos+headerLen)));
+  pos+=headerLen;
+  if(!settings||typeof settings!=="object"||Array.isArray(settings)) throw new Error("bad share link");
+  var count=varint();
+  if(count>200) throw new Error("bad share link");
+  var stops=[];
+  for(var i=0;i<count;i++){
+    var flags=byte(), mode=SHARE_MODES[flags>>5]||"plane", stop;
+    if(!(flags&1)){
+      var place=PLACES[varint()];
+      if(!place) throw new Error("bad share link");
+      stop={ id:"",placeId:place.placeId,name:place.name,country:place.country,
+             flag:place.flag,lat:place.lat,lng:place.lng };
+    } else {
+      stop={ id:"",placeId:null,name:str(),country:str(),flag:str(),
+             lat:zigzag()/1000,lng:zigzag()/1000 };
+      if(Math.abs(stop.lat)>90||Math.abs(stop.lng)>180) throw new Error("bad share link");
+    }
+    stop.date=(flags&2)?shareDaysDate(zigzag()):"";
+    stop.endDate=(flags&4)?shareDaysDate(zigzag()):"";
+    stop.mode=mode;
+    stop.code="";
+    if(flags&8){ stop.code=String.fromCharCode(byte(),byte(),byte());
+      if(!/^[A-Z]{3}$/.test(stop.code)) stop.code=""; }
+    stop.displayName=(flags&16)?str():"";
+    stops.push(stop);
+  }
+  if(pos!==bytes.length) throw new Error("bad share link");
+  var o=settings.o;
+  return { v:5,fromShare:true,tripId:compactToUuid(settings.tid),
+    year:settings.y||"2026",title:settings.t||"MY YEAR IN TRAVEL",name:settings.n||"",
+    theme:settings.th||"blue",aspect:settings.a||"9:16",exportFormat:settings.f||"video",
+    speed:settings.sp||2,exportSpeed:settings.es||2,units:settings.u||"mi",
+    mapMode:settings.mm||"flat",font:settings.fo||"montserrat",
+    textColor:settings.tc||"",accentColor:settings.ac||"",bgColor:settings.bc||"",
+    showCard:!o||o[0]!==0, showLabels:!o||o[1]!==0, showDates:!!(o&&o[2]),
+    watermark:false, stops:stops };
 }
 /** @param {string} code @returns {RouteData} */
 function decodeShareData(code){
-  if(typeof code!=="string"||code.length>20000||!/^[A-Za-z0-9_-]+$/.test(code))
+  if(typeof code!=="string"||code.length>100000||!/^[A-Za-z0-9_-]+$/.test(code))
     throw new Error("bad share link");
-  var compact=JSON.parse(new TextDecoder().decode(base64UrlToBytes(code)));
+  var rawBytes=base64UrlToBytes(code);
+  if(rawBytes[0]===4) return decodeShareDataV4(rawBytes);
+  var compact=JSON.parse(new TextDecoder().decode(rawBytes));
   if(!compact||typeof compact!=="object"||!Array.isArray(compact.s)||compact.s.length>200)
     throw new Error("bad share link");
   return { v:compact.wm===undefined?undefined:5,fromShare:true,tripId:compactToUuid(compact.tid),
@@ -3448,15 +3641,30 @@ document.getElementById("clearAutosaveBtn").addEventListener("click",function(){
   toast("Autosave cleared");
 });
 function initRouteSource(){
-  var code=null;
+  var code=null, shareLinkBroken=false;
   try{
     var m=(window.location.hash||"").match(/[#&]r=([A-Za-z0-9_-]+)/);
     if(m) code=m[1];
     else code=new URLSearchParams(window.location.search).get("r");
+    /* An r= parameter that yields no usable code is a broken link too,
+       not a plain visit. */
+    if(!code&&/r=/.test((window.location.hash||"")+(window.location.search||"")))
+      shareLinkBroken=true;
   }catch(e){}
   if(code){
     try{ applyRouteData(decodeShareData(code)); trackRouteStarted(); trackEvent("share_link_opened",{ stops:state.stops.length }); return "share"; }
-    catch(e){ setTimeout(function(){ toast("That share link looks broken — loaded your saved route instead"); },600); }
+    catch(e){ shareLinkBroken=true; }
+  }
+  function reportBrokenShare(fallback){
+    if(!shareLinkBroken) return;
+    /* Persistent banner (not just a toast): the visitor must not
+       mistake the fallback route for the one that was shared. */
+    setTimeout(function(){
+      showError("That share link is broken or incomplete, so the shared route couldn't be loaded — "
+        +"you're seeing "+fallback+" instead. Ask the sender to copy the full link and send it again.",true);
+      var banner=document.getElementById("errorBanner");
+      if(banner) banner.scrollIntoView({ behavior:"auto",block:"center" });
+    },350);
   }
   try{
     var raw=localStorage.getItem(AUTOSAVE_KEY);
@@ -3470,8 +3678,9 @@ function initRouteSource(){
            respect that instead of re-adding the example cities. */
         var isDemo=saved.route.stops.length===DEMO_ROUTE.length
           &&saved.route.stops.every(function(st,i){ return st&&st.name===DEMO_ROUTE[i][0]&&st.date===DEMO_ROUTE[i][1]; });
-        if(isDemo){ demoRoute(); return "demo"; }
+        if(isDemo){ demoRoute(); reportBrokenShare("the example route"); return "demo"; }
         applyRouteData(saved.route);
+        reportBrokenShare(saved.route.stops.length?"your saved route":"a blank route");
         return saved.route.stops.length ? "autosave" : "empty";
       }
     }
@@ -3481,6 +3690,7 @@ function initRouteSource(){
      stops — edit, remove, or Clear all / Start my trip to begin
      from scratch. */
   demoRoute();
+  reportBrokenShare("the example route");
   return "demo";
 }
 setTimeout(function(){ autosaveReady=true; },0);
@@ -3493,6 +3703,7 @@ function setAspect(a,quiet){
   W=ASPECTS[a].w; H=ASPECTS[a].h;
   if(!state.recording) setCanvasScale(1);
   var phone=document.getElementById("phoneWrap"), transport=document.getElementById("transportWrap");
+  phone.dataset.aspect=state.aspect;
   phone.style.aspectRatio=W+"/"+H;
   phone.style.maxWidth=ASPECTS[a].phone+"px";
   transport.style.width="min(100%,"+ASPECTS[a].phone+"px)";
@@ -3525,21 +3736,33 @@ document.getElementById("formatSelect").addEventListener("change",function(e){
 
 /* ============================== CAPTION GENERATOR ============================== */
 var captionEdited=false;
+function pluralCount(n,singular,plural){
+  return n+" "+(n===1?singular:(plural||singular+"s"));
+}
 /** @returns {string} TikTok/Reels caption from current stats. */
 function generateCaption(){
-  var st=stats(), seen={}, places=[], countries=[];
+  var st=stats(), flagged={}, seq=[], countries=[];
+  /* The route line is the journey in order, returns included — a
+     second Paris is part of the story, not a duplicate to hide.
+     Flags print on first mention only, to keep the line readable. */
   state.stops.forEach(function(s){
-    if(!seen[stopLabel(s).toLowerCase()]){ seen[stopLabel(s).toLowerCase()]=1; places.push(stopLabel(s)+(s.flag?" "+s.flag:"")); }
+    var label=stopLabel(s), key=label.toLowerCase();
+    seq.push(label+(!flagged[key]&&s.flag?" "+s.flag:""));
+    flagged[key]=1;
     if(s.country&&countries.indexOf(s.country)<0) countries.push(s.country);
   });
-  var route=places.slice(0,7).join(" → ")+(places.length>7?" → …":"");
+  var route=seq.length<=14 ? seq.join(" → ")
+    : seq.slice(0,6).join(" → ")+" → … ("+seq.length+" stops) … → "+seq.slice(-3).join(" → ");
   var tags=["#Wanderloop","#TravelWrapped","#YearInTravel","#TravelTok","#Wanderlust"];
   countries.slice(0,5).forEach(function(c){
     var tag="#"+c.replace(/[^a-zA-Z0-9 ]/g,"").split(" ").map(function(w){ return w.charAt(0).toUpperCase()+w.slice(1); }).join("");
     if(tags.indexOf(tag)<0) tags.push(tag);
   });
+  var dist=distValue(st.miles);
   return (state.year||"2026")+" "+(state.title||"MY YEAR IN TRAVEL").toUpperCase()+" ✈️\n"
-    +st.legs+" legs · "+st.places+" places · "+st.countries+" countries · "+distValue(st.miles).toLocaleString()+" "+(state.units==="km"?"km":"miles")+"\n"
+    +pluralCount(st.legs,"leg")+" · "+pluralCount(st.places,"place")+" · "
+    +pluralCount(st.countries,"country","countries")+" · "
+    +dist.toLocaleString()+" "+(state.units==="km"?"km":(dist===1?"mile":"miles"))+"\n"
     +(route?route+"\n":"")
     +"where to next? ✦\n"+tags.join(" ");
 }
@@ -4088,26 +4311,9 @@ function exportGIF(job){
   captureNext();
 }
 
-/* ============================== PWA / INSTALL ============================== */
-var deferredInstallPrompt=null;
-window.addEventListener("beforeinstallprompt",function(e){
-  e.preventDefault();
-  deferredInstallPrompt=e;
-  document.getElementById("pwaStatus").textContent="This browser can install Wanderloop as an app — tap Install app.";
-});
-document.getElementById("installBtn").addEventListener("click",function(){
-  if(deferredInstallPrompt){
-    deferredInstallPrompt.prompt();
-    deferredInstallPrompt.userChoice.then(function(choice){
-      toast(choice.outcome==="accepted"?"Installing Wanderloop ✈":"Install dismissed — it is here whenever you want it");
-      deferredInstallPrompt=null;
-    });
-    return;
-  }
-  document.getElementById("pwaStatus").textContent=
-    "On iPhone: Share → Add to Home Screen. On desktop Chrome/Edge: use the install icon in the address bar.";
-  toast("See the install note below the button 📱");
-});
+/* No service worker is registered and no install prompt is offered:
+   there is no offline/installable app behind this page, so the UI only
+   describes the browser's own Add to Home Screen shortcut. */
 /* Small public API — handy for testing and for embedding. */
 window.Wanderloop={
   parseImportText:parseImportText,parseICS:parseICS,parsePasteRoute:parsePasteRoute,stats:stats,
@@ -4142,11 +4348,11 @@ window.TravelWrapped=window.Wanderloop; /* legacy alias for older embeds/tests *
    @typedef {{id:string,name:string,trips:SavedTrip[]}} LocalProfile */
 
 /* ---- friendly in-page errors (always in-page UI) ---- */
-/** @param {string} msg */
-function showError(msg){
+/** @param {string} msg @param {boolean} [quiet] Banner only, no toast. */
+function showError(msg,quiet){
   var el=document.getElementById("errorBanner");
   if(el){ el.querySelector("span").textContent=msg; el.classList.add("on"); }
-  toast(msg);
+  if(!quiet) toast(msg);
 }
 function clearError(){ var el=document.getElementById("errorBanner"); if(el) el.classList.remove("on"); }
 document.getElementById("errorDismiss").addEventListener("click",clearError);
@@ -5103,16 +5309,33 @@ document.getElementById("qrBtn").addEventListener("click",function(){
   var link=buildShareLink();
   document.getElementById("shareLinkInput").value=link;
   var wrap=document.getElementById("qrWrap"); wrap.classList.add("on");
-  var qr=drawQrToCanvas(document.getElementById("qrCanvas"),link);
+  var qrCanvas=document.getElementById("qrCanvas");
+  var qr=drawQrToCanvas(qrCanvas,link);
   var status=document.getElementById("qrStatus");
+  var downloadBtn=document.getElementById("qrDownloadBtn");
+  var copyBtn=document.getElementById("qrCopyBtn");
   if(!qr){
-    status.textContent="This share link is "+link.length+" characters — too long for a scannable QR (max ~2,331). Shorten the route or handle, or share the link itself.";
-    toast("Share link too long for QR — see note under the code");
+    /* Fallback instead of a dead/stale code: hide the canvas (it may
+       still show a previous route's QR) and offer the link itself. */
+    qrCanvas.style.display="none";
+    downloadBtn.style.display="none";
+    copyBtn.style.display="";
+    status.textContent="This share link is "+link.length+" characters — too long for a scannable QR (max ~2,331), "
+      +"usually because of many custom places. Copy the link instead; it opens the same route.";
+    toast("Share link too long for QR — copy the link instead");
     return;
   }
+  qrCanvas.style.display="";
+  downloadBtn.style.display="";
+  copyBtn.style.display="none";
   status.textContent="Scan to open this exact route (version "+qr.version+" QR, "+link.length+"-character link). Photos are not in the link.";
   trackEvent("qr_created");
   wrap.scrollIntoView({behavior:state.reducedMotion?"auto":"smooth",block:"nearest"});
+});
+document.getElementById("qrCopyBtn").addEventListener("click",function(){
+  var link=buildShareLink();
+  document.getElementById("shareLinkInput").value=link;
+  copyText(link,"Share link copied — anyone opening it gets this route 🔗");
 });
 document.getElementById("qrDownloadBtn").addEventListener("click",function(){
   var c=document.getElementById("qrCanvas");
@@ -5171,7 +5394,8 @@ document.getElementById("challengeBtn").addEventListener("click",function(){
   g.font="900 58px Montserrat, sans-serif"; g.fillStyle=PEACHD;
   g.fillText("Beat my miles! 🏆",540,1080);
   if(state.name){ g.font="700 38px Montserrat, sans-serif"; g.fillStyle=SOFT; g.fillText(state.name,540,1145); }
-  var qr=qrEncode(buildShareLink());
+  var shareLink=buildShareLink();
+  var qr=qrEncode(shareLink);
   if(qr){
     var qsize=150, cell=qsize/(qr.size+8), qx=540-qsize/2, qy=1170;
     g.fillStyle="#fff"; roundRectOn(g,qx-8,qy-8,qsize+16,qsize+16,16); g.fill();
@@ -5179,14 +5403,20 @@ document.getElementById("challengeBtn").addEventListener("click",function(){
     qr.modules.forEach(function(row,y){ row.forEach(function(dark,x){
       if(dark) g.fillRect(qx+(x+4)*cell,qy+(y+4)*cell,cell+0.5,cell+0.5);
     }); });
+  } else {
+    /* No QR fits: say where the link is, and put it in the caption. */
+    g.fillStyle=SOFT; g.font="700 34px Montserrat, sans-serif";
+    g.fillText("Route link in the caption 🔗",540,1245);
   }
   var a=document.createElement("a");
   a.href=c.toDataURL("image/png");
   a.download="wanderloop-challenge-"+(state.year||"2026")+".png";
   a.click();
   copyText("I travelled "+distValue(st.miles).toLocaleString()+" "+(state.units==="km"?"km":"miles")
-    +" across "+st.places+" places and "+st.countries+" countries in "+(state.year||"2026")
-    +" ✈ Beat my miles! 🏆 #Wanderloop #TravelWrapped #BeatMyMiles",
+    +" across "+pluralCount(st.places,"place")+" and "+pluralCount(st.countries,"country","countries")
+    +" in "+(state.year||"2026")
+    +" ✈ Beat my miles! 🏆 #Wanderloop #TravelWrapped #BeatMyMiles"
+    +(qr?"":"\n"+shareLink),
     "Challenge card saved + caption copied 🏆");
   trackEvent("challenge_created");
 });
