@@ -494,8 +494,12 @@ var PASTELS = ["#FFD1DC","#CDEFFF","#FFF1C9","#D8F5DF","#E6DEFF","#FFC9D6"];
 
 /* ============================== STATE ============================== */
 var THEMES = {
-  blue:  { label:"Baby blue", bg:"#A9D9F7", deep:"#7FC3F2", ink:"#13294B", soft:"#3D5A80", muted:"#5B7A99",
-           accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#C9E2F4", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE", landStroke:"rgba(38,102,170,0.90)" },
+  /* Default film map matches the personal cut: strong powder-blue
+     ocean (#6FBFFF) in the canvas, clean white land with a fine navy
+     coastline, navy route. The editor chrome (bg/deep) stays a touch
+     softer so controls keep their contrast. */
+  blue:  { label:"Baby blue", bg:"#A9D9F7", canvasBg:"#6FBFFF", deep:"#4AA8F0", ink:"#13294B", soft:"#3D5A80", muted:"#5B7A99",
+           accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#C9E2F4", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE", landStroke:"rgba(19,41,75,0.50)", landFill:"#FFFFFF" },
   peach: { label:"Pastel pink", bg:"#FFD3E0", deep:"#FFB3C8", ink:"#4A2430", soft:"#8A5565", muted:"#A97A88",
            accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#FFD1DC", bg1:"#FFF3F7", bg2:"#FFF7F9", tint:"#FFE6ED", tint2:"#FFF0F4", landStroke:"rgba(214,92,134,0.90)" },
   mint:  { label:"Mint", bg:"#B4E6C8", deep:"#84D3A6", ink:"#123B2A", soft:"#2F6B4F", muted:"#5C8A72",
@@ -668,36 +672,86 @@ function fmtDist(miles){
 function distValue(miles){
   return state.units==="km" ? Math.round(miles*1.60934) : Math.round(miles);
 }
-/* Long-route pacing: past 25 stops, fly + dwell shrink by (25/n)^0.84
+/* Long-route pacing: past 25 stops, leg time shrinks by (25/n)^0.84
    so total length grows only slowly with stop count — a 93-stop year
-   lands around ~90s of timeline (~45s exported at 2x) instead of
+   lands around ~85s of timeline (~43s exported at 2x) instead of
    ~210s+ (~105s at 2x). Fly time follows log(distance): a 30-mile hop
    is snappy, a 3,000-mile leg gets roughly twice as long, and the
    difference between 3,000 and 7,000 miles barely matters — matching
-   how the camera actually has to travel. Dwell has a floor so every
-   photo still gets a readable hold, and the final photo holds a beat
-   longer before the outro card. Intro/outro never shrink. */
+   how the camera actually has to travel. Intro/outro never shrink. */
 function paceScaleFor(stopCount){
   if(stopCount<=25) return 1;
   return Math.pow(25/stopCount,0.84);
 }
-/* Segments: intro, [dwell stop, fly to next]*, dwell last, outro */
+/* Continuous glide, like the personal cut: there is NO dwell segment
+   between city hops. A stop is an arrival instant, not a pause — the
+   camera and vehicle slow as they pass through the city (glideEase
+   end slopes, below) but never stop, the polaroid pops on arrival
+   and holds while the map keeps gliding underneath it, then shrinks
+   away before the next arrival. The old dwell time is folded into
+   the departing leg, scaled by distance: a short hop (Tokyo ->
+   Yokohama, Paris -> Versailles) keeps only a sliver of it so the
+   cycle stays snappy instead of pausing longer than it flies, while
+   a long leg keeps the full hold as slow glide time. Only the final
+   stop gets a true hold segment, settling before the outro.
+   Segments: intro, fly*, dwell(last only), outro.
+   dwells[i] = { start: arrival instant, end: polaroid shrink start,
+                 flyDur: departing leg length, cycle: time until the
+                 next arrival, popIn/popOut: polaroid spring lengths } */
 function buildTimeline(){
-  var segs=[], dwells=[], t=0;
-  var pace=paceScaleFor(state.stops.length);
-  var dwellDur=Math.max(0.44,1.25*pace); /* min dwell: photo stays readable */
-  function push(type,dur,extra){ var s={type:type,start:t,dur:dur}; if(extra)for(var k in extra)s[k]=extra[k]; segs.push(s); t+=dur; }
+  var segs=[], dwells=[], t=0, stops=state.stops;
+  var pace=paceScaleFor(stops.length);
+  var holdBase=Math.max(0.44,1.25*pace); /* full photo-hold budget per stop */
+  function push(type,dur,extra){ var s={type:type,start:t,dur:dur}; if(extra)for(var k in extra)s[k]=extra[k]; segs.push(s); t+=dur; return s; }
+  /* Leg durations first: boundary glide speeds depend on neighbours. */
+  var legs=[];
+  for(var i=0;i<stops.length-1;i++){
+    var mi=haversineMiles(stops[i],stops[i+1]);
+    var flyBase=Math.max(0.34,Math.min(2.6,0.9+0.5*Math.log10(1+mi/20))*pace);
+    /* Short hops shed most of the hold: ~25% at 10 mi, ~55% at
+       100 mi, full hold from ~600 mi up. */
+    var holdFactor=clamp(0.22+0.78*Math.log10(1+mi/30)/Math.log10(21),0.22,1);
+    var dur=Math.max(0.42,flyBase+holdBase*holdFactor);
+    var deg=Math.hypot(wrapDelta(stops[i+1].lng-stops[i].lng),stops[i+1].lat-stops[i].lat);
+    legs.push({ miles:mi, dur:dur, deg:Math.max(deg,0.02) });
+  }
+  /* Glide end slopes: the speed through an intermediate city is
+     ~45% of the geometric mean of the two legs' mean speeds, shared
+     by the arriving leg's end slope and the departing leg's start
+     slope — so camera/vehicle velocity is continuous through the
+     stop (only the heading turns, under the polaroid). Slopes are
+     clamped so a short hop between long legs putters at near-constant
+     speed while the long legs ease right down to meet it. The first
+     departure and final arrival keep a low slope: gentle launch and
+     landing against the intro/outro. */
+  legs.forEach(function(leg,i){
+    var u=leg.deg/leg.dur;
+    if(i===0) leg.s0=0.06;
+    else leg.s0=clamp(0.45*Math.sqrt((legs[i-1].deg/legs[i-1].dur)/u),0.16,0.7);
+    if(i===legs.length-1) leg.s1=0.06;
+    else leg.s1=clamp(0.45*Math.sqrt((legs[i+1].deg/legs[i+1].dur)/u),0.16,0.7);
+  });
   push("intro",2.4);
-  state.stops.forEach(function(s,i){
-    var isLast=i===state.stops.length-1;
-    var thisDwell=dwellDur+(isLast&&state.stops.length>1?Math.max(0.4,0.8*pace):0);
-    push("dwell",thisDwell,{index:i});
-    dwells[i]={start:t-thisDwell,end:t,flyDur:3.2}; /* last: outro length */
+  stops.forEach(function(s,i){
+    var isLast=i===stops.length-1;
+    var arrival=t;
+    var cycle=isLast?0:legs[i].dur;
+    /* Polaroid window: pop + hold + shrink inside this stop's cycle,
+       ending just before the next pop. On a long leg the card still
+       leaves after a readable hold instead of covering the whole
+       flight; on a short hop it uses nearly the whole hop. */
+    var visible=isLast?0:Math.min(cycle*0.96,1.15+0.75*pace);
+    var popIn=isLast?Math.min(0.55,Math.max(0.3,0.55*pace)):visible*0.42;
+    var popOut=isLast?clamp(Math.max(0.55*pace,0.38),0.25,0.9):visible*0.30;
+    dwells[i]={ start:arrival, end:isLast?arrival:arrival+visible-popOut,
+                flyDur:isLast?3.2:cycle, cycle:cycle, popIn:popIn, popOut:popOut };
     if(!isLast){
-      var mi=haversineMiles(s,state.stops[i+1]);
-      var flyDur=Math.max(0.34,Math.min(2.6,0.9+0.5*Math.log10(1+mi/20))*pace);
-      dwells[i].flyDur=flyDur;
-      push("fly",flyDur,{index:i,miles:mi});
+      push("fly",legs[i].dur,{index:i,miles:legs[i].miles,s0:legs[i].s0,s1:legs[i].s1});
+    } else {
+      var finalHold=holdBase+(stops.length>1?Math.max(0.4,0.8*pace):0);
+      dwells[i].end=arrival+finalHold;
+      dwells[i].cycle=finalHold;
+      push("dwell",finalHold,{index:i});
     }
   });
   push("outro",3.2);
@@ -710,8 +764,8 @@ function refreshTimeline(){ timeline = buildTimeline(); if(state.time>timeline.t
 var canvas = document.getElementById("stage");
 var ctx = canvas.getContext("2d");
 var W=540,H=960;
-var NAVY="#13294B", PEACH="#FFD1DC", PEACHD="#FF9EBB", BLUE="#A9D9F7",
-    SOFT="#3D5A80", MUTEDC="#5B7A99", LAND_STROKE="rgba(38,102,170,0.90)",
+var NAVY="#13294B", PEACH="#FFD1DC", PEACHD="#FF9EBB", BLUE="#6FBFFF",
+    SOFT="#3D5A80", MUTEDC="#5B7A99", LAND_STROKE="rgba(19,41,75,0.50)",
     LAND_FILL="#FFFFFF", GLOBE_EDGE_RGB="61,90,128", ROUTE_RGB="19,41,75",
     CARD_FILL="rgba(255,255,255,0.96)", TRACK_COL="#E3F0FA",
     PILL_BG="#13294B", PILL_TEXT="#FFFFFF", dotPattern=null;
@@ -723,6 +777,19 @@ function setCanvasScale(scale){
   dotPattern=null;
 }
 function easeInOut(x){ return x*x*x*(x*(x*6-15)+10); } /* smootherstep: gentler take-off & landing */
+/* Quintic glide easing for a leg: progress 0->1 with end slopes s0/s1
+   (velocity as a multiple of the leg's mean velocity) and zero
+   acceleration at both ends. Unlike smootherstep the velocity never
+   reaches zero at a city — it dips to the shared boundary speed and
+   carries straight through into the next leg, which is what makes
+   the whole route one continuous glide instead of stop-start hops.
+   s0=s1=0 reduces to smootherstep; s0=s1=s is s*p+(1-s)*smootherstep. */
+function glideEase(p,s0,s1){
+  p=clamp(p,0,1);
+  if(state.reducedMotion){ s0*=0.5; s1*=0.5; }
+  var p3=p*p*p, p4=p3*p, p5=p4*p;
+  return s0*p+(10-6*s0-4*s1)*p3+(8*s0+7*s1-15)*p4+(6-3*s0-3*s1)*p5;
+}
 function easeOut(x){ return 1-Math.pow(1-x,3); }
 function springSettle(x){
   if(typeof state!=="undefined"&&state.reducedMotion) return easeOut(clamp(x,0,1));
@@ -777,16 +844,13 @@ function zoomForLeg(a,b){
 }
 /* One continuous camera track for the whole timeline.
    Each stop owns ONE zoom (the geometric mean of its incoming and
-   outgoing leg zooms), and the arriving flight, the photo dwell and
-   the departing flight all use that exact value — so centre, zoom and
-   tilt meet with zero velocity at every arrival/departure instead of
-   snapping from one leg's zoom to the next leg's as the photo pops.
-   (Previously dwell zoom came from the *next* leg while the flight
-   ended at the *previous* leg's zoom: a 5x instant scale jump at
-   some stops.) Centre follows the great circle under smootherstep,
-   zoom interpolates in log space, and every profile below has zero
-   velocity at its ends, so motion is continuous through intro,
-   dwells, flights and outro with no jumps. */
+   outgoing leg zooms), and the arriving and departing flights both
+   use that exact value — so zoom and tilt meet with zero velocity at
+   every city instead of snapping from one leg's zoom to the next
+   leg's as the photo pops. The centre follows the great circle under
+   glideEase: it slows through each city to the shared boundary speed
+   and carries straight into the next leg, never stopping between
+   hops. Only the intro launch, final hold and outro settle to rest. */
 var stopZoomCache=null, stopZoomKey="";
 function stopZooms(){
   var stops=state.stops, key=stops.length+"|";
@@ -813,6 +877,13 @@ function stopZooms(){
   return stopZoomCache;
 }
 function stopZoom(i){ return stopZooms()[i]||2.1; }
+/* Geographic velocity vector (deg per timeline second) of a leg at
+   an end slope — used for corner rounding through each city. */
+function legVelVec(a,b,slope,dur){
+  var dLat=b.lat-a.lat, dLng=wrapDelta(b.lng-a.lng);
+  var len=Math.hypot(dLat,dLng)||1, speed=slope*len/Math.max(dur,0.01);
+  return { lat:dLat/len*speed, lng:dLng/len*speed };
+}
 /* sin^2 bump: infinitely smooth (the old piecewise smootherstep bump
    had a jerk kink at its midpoint) with a gentler peak velocity. */
 function smoothBump(p){ var s=Math.sin(Math.PI*clamp(p,0,1)); return s*s; }
@@ -824,32 +895,61 @@ function cameraAt(seg, p){
     return {lat:f.lat, lng:f.lng, zoom:lerpZoom(Math.min(z*0.45,3.2),z,easeInOut(p)), tilt:lerp(0.95,0.84,easeInOut(p))};
   }
   if(seg.type==="outro"){
-    var l=stops[stops.length-1], z2=stopZoom(stops.length-1);
+    var l=stops[stops.length-1], z2=stopZoom(stops.length-1)*1.03;
     return {lat:lerp(l.lat,24,easeInOut(p)), lng:l.lng+wrapDelta(8-l.lng)*easeInOut(p)*0.6,
             zoom:lerpZoom(z2,1.05,easeInOut(p)), tilt:lerp(0.84,0.94,easeInOut(p))};
   }
   if(seg.type==="dwell"){
+    /* Final stop only: a slow push-in while the last photo holds,
+       landing exactly on the outro's starting zoom. */
     var s=stops[seg.index];
-    /* Gentle breathing zoom while the photo holds; amplitude scales
-       with pace so on a 93-stop route it doesn't pulse every stop. */
-    var amp=0.035*Math.min(1,(timeline&&timeline.paceScale)||1);
-    return {lat:s.lat,lng:s.lng,zoom:stopZoom(seg.index)*(1+(state.reducedMotion?0:smoothBump(p)*amp)),tilt:0.84};
+    return {lat:s.lat,lng:s.lng,
+            zoom:stopZoom(seg.index)*(1+(state.reducedMotion?0.01:0.03)*easeInOut(p)),tilt:0.84};
   }
-  /* fly: log-zoom glides from this stop's zoom to the next stop's,
-     easing toward the leg's own framing mid-flight as one smooth
-     valley/ridge. The excursion is capped in proportion to the leg's
-     duration, so zoom velocity stays bounded however short the hop:
-     a long leg between tight dwells follows the vehicle like a
-     tracking shot instead of zooming all the way out and back. */
-  var a=stops[seg.index], b=stops[seg.index+1], e=easeInOut(p);
+  /* fly: the centre rides glideEase — slowing through each city but
+     never stopping — while log-zoom glides from this stop's zoom to
+     the next stop's on smootherstep (zero zoom velocity at the city,
+     so the polaroid framing is stable as it pops), easing toward the
+     leg's own framing mid-flight as one smooth valley/ridge. The
+     excursion is capped in proportion to the leg's duration, so zoom
+     velocity stays bounded however short the hop: a long leg between
+     tight stops follows the vehicle like a tracking shot instead of
+     zooming all the way out and back. */
+  var a=stops[seg.index], b=stops[seg.index+1], e=glideEase(p,seg.s0,seg.s1);
   var logZ0=Math.log(stopZoom(seg.index)), logZ1=Math.log(stopZoom(seg.index+1));
   var excursion=clamp(Math.log(zoomForLeg(a,b).mid)-(logZ0+logZ1)/2,
     -clamp(seg.dur*0.34,0.12,0.85),clamp(seg.dur*0.22,0.08,0.45));
   var gc=gcPoint(a,b,e);
+  /* Corner rounding: where a long leg meets a short hop the through-
+     speed must fall a lot (the next city is only miles away), and
+     dropping it in one frame at the pin reads as an abrupt stop —
+     the weird pause on city hops. So the centre carries a decaying
+     velocity offset: at the city its velocity is exactly the arriving
+     velocity, then the offset (arriving minus departing velocity,
+     times t*e^(-t/tau)) bulges a few pixels past the turn and eases
+     back onto the route. No velocity jump, no reversal, and through
+     a cluster of short hops the camera is one smooth spline through
+     every city. */
+  if(seg.index>0){
+    var elapsed=p*seg.dur;
+    var prevSeg=timeline.segs[seg.index]; /* intro + fly*(index) precede this leg */
+    if(prevSeg&&prevSeg.type==="fly"){
+      var vIn=legVelVec(stops[seg.index-1],a,prevSeg.s1,prevSeg.dur);
+      var vOut=legVelVec(a,b,seg.s0,seg.dur);
+      var dvLat=vIn.lat-vOut.lat, dvLng=vIn.lng-vOut.lng;
+      var dvMag=Math.hypot(dvLat,dvLng);
+      /* tau capped by leg length too, so the offset has fully decayed
+         before the next city (no position jump at the boundary) and
+         by bulge size (~0.6deg) on extreme speed drops. */
+      var tau=Math.min(0.16,seg.dur*0.22,dvMag>0.01?1.63/dvMag:0.16);
+      var off=elapsed*Math.exp(-elapsed/tau);
+      gc={ lat:gc.lat+dvLat*off, lng:gc.lng+dvLng*off };
+    }
+  }
   return {
     lat: gc.lat,
     lng: gc.lng,
-    zoom: Math.exp(lerp(logZ0,logZ1,e)+excursion*(state.reducedMotion?0.3:1)*smoothBump(p)),
+    zoom: Math.exp(lerp(logZ0,logZ1,easeInOut(p))+excursion*(state.reducedMotion?0.3:1)*smoothBump(p)),
     tilt: 0.84 - smoothBump(p)*(state.reducedMotion?0.02:0.05)
   };
 }
@@ -911,7 +1011,7 @@ function drawGlobe(cam){
     vis.forEach(function(q,i2){ if(i2===0)ctx.moveTo(q.x,q.y); else ctx.lineTo(q.x,q.y); });
     ctx.closePath();
     ctx.fillStyle=LAND_FILL==="dotted"?"rgba(255,255,255,0.85)":LAND_FILL; ctx.fill();
-    ctx.strokeStyle=LAND_STROKE; ctx.lineWidth=2; ctx.stroke();
+    ctx.strokeStyle=LAND_STROKE; ctx.lineWidth=1.5; ctx.lineJoin="round"; ctx.stroke();
   });
   ctx.fillStyle=grad; ctx.fillRect(cx-R,cy-R,R*2,R*2);
   ctx.restore();
@@ -961,7 +1061,7 @@ function drawMap(cam){
         ctx.strokeStyle=LAND_STROKE; ctx.lineWidth=1; ctx.stroke();
       } else {
         ctx.fillStyle=LAND_FILL; ctx.fill();
-        ctx.strokeStyle=LAND_STROKE; ctx.lineWidth=2.4; ctx.stroke();
+        ctx.strokeStyle=LAND_STROKE; ctx.lineWidth=1.7; ctx.lineJoin="round"; ctx.stroke();
       }
     });
   });
@@ -984,7 +1084,9 @@ function arcHeadAt(a,b,cam,t){
   var pt=arcPointAt(a,b,cam,t);
   /* Heading from a wider tangent window so the vehicle banks smoothly
      instead of twitching with each frame's projection change. */
-  var q1=arcPointAt(a,b,cam,Math.max(0,t-0.025)), q2=arcPointAt(a,b,cam,Math.min(1,t+0.025));
+  /* Unclamped window: corner rounding extrapolates t past 1, and the
+     heading must keep pointing along the incoming direction there. */
+  var q1=arcPointAt(a,b,cam,t-0.025), q2=arcPointAt(a,b,cam,t+0.025);
   pt.dx=q2.x-q1.x; pt.dy=q2.y-q1.y;
   pt.lift=Math.sin(Math.PI*clamp(t,0,1));
   return pt;
@@ -1029,30 +1131,67 @@ function drawRoute(seg,p,cam,occluders){
   var stops=state.stops;
   function strokeArc(a,b,upto,alpha){
     if(alpha<=0.01||upto<=0) return;
-    ctx.save(); ctx.globalAlpha=clamp(alpha,0,1);
+    /* Clean navy route like the personal cut: a soft white casing
+       under a navy core, so the line reads on both the strong blue
+       ocean and white land without getting heavy. */
+    ctx.save(); ctx.lineCap="round"; ctx.lineJoin="round";
+    ctx.globalAlpha=clamp(alpha,0,1)*0.38;
     ctx.beginPath(); traceArc(a,b,cam,upto);
-    ctx.strokeStyle=NAVY; ctx.lineWidth=5.5; ctx.lineCap="round"; ctx.lineJoin="round"; ctx.stroke();
+    ctx.strokeStyle="#FFFFFF"; ctx.lineWidth=9; ctx.stroke();
+    ctx.globalAlpha=clamp(alpha,0,1);
+    ctx.beginPath(); traceArc(a,b,cam,upto);
+    ctx.strokeStyle=NAVY; ctx.lineWidth=5; ctx.stroke();
     ctx.restore();
   }
   /* One clean arc at a time — no dotted history. The arc draws on
-     under the vehicle, stays through the destination dwell (so it
-     doesn't vanish the instant you land), then fades as the next leg
-     draws on. */
+     under the vehicle and the previous leg's arc fades across the
+     first beat of the next leg, so the line is continuous through
+     each city with no vanish-and-redraw pause. */
+  var glideE=seg.type==="fly"?glideEase(p,seg.s0,seg.s1):0;
   if(seg.type==="fly"&&stops[seg.index+1]){
-    var i=seg.index;
-    if(i>0) strokeArc(stops[i-1],stops[i],1,0.9*(1-easeInOut(clamp(p/0.35,0,1))));
-    /* Vehicle rides the same eased progress as the camera centre, so
-       it accelerates out of the pin and settles into the next one
-       instead of launching at full speed while the camera eases. */
-    var e=easeInOut(p);
-    strokeArc(stops[i],stops[i+1],e,1);
-    var head=arcHeadAt(stops[i],stops[i+1],cam,e);
-    var fadeIn=Math.min(0.14,seg.dur*0.3), fadeOut=Math.min(0.08,seg.dur*0.2);
-    var vFade=easeInOut(clamp(p*seg.dur/fadeIn,0,1))*easeInOut(clamp((1-p)*seg.dur/fadeOut,0,1));
-    if(head.visible!==false&&!rectUnderCard(head.x-38,head.y-38,76,76))
-      drawVehicle(head, stops[i].mode, vFade);
+    var i=seg.index, elapsed=p*seg.dur;
+    if(i>0) strokeArc(stops[i-1],stops[i],1,0.9*(1-easeInOut(clamp(elapsed/0.4,0,1))));
+    /* Vehicle rides the same glide progress as the camera centre:
+       it slows through each city but never stops or fades out at
+       intermediate stops — only the first launch fades in and the
+       final landing fades out. A transport change at a city
+       crossfades the icon instead of swapping it in one frame. */
+    strokeArc(stops[i],stops[i+1],glideE,1);
+    var head=arcHeadAt(stops[i],stops[i+1],cam,glideE);
+    /* Same corner rounding as the camera centre: a decaying velocity
+       offset carries the arriving speed/heading into the turn, so
+       the vehicle never snaps to the new leg's pace or direction in
+       one frame. Screen velocities come from the arc tangent window
+       (dx,dy span 0.05 of leg progress) times de/dt at the boundary. */
+    if(i>0){
+      var prevSeg=timeline.segs[seg.index];
+      if(prevSeg&&prevSeg.type==="fly"){
+        var prevHead=arcHeadAt(stops[i-1],stops[i],cam,1);
+        var startHead=arcHeadAt(stops[i],stops[i+1],cam,0);
+        var dvx=prevHead.dx*20*prevSeg.s1/prevSeg.dur-startHead.dx*20*seg.s0/seg.dur;
+        var dvy=prevHead.dy*20*prevSeg.s1/prevSeg.dur-startHead.dy*20*seg.s0/seg.dur;
+        var dvMag=Math.hypot(dvx,dvy);
+        var tau=Math.min(0.16,seg.dur*0.22,dvMag>1?70/dvMag:0.16); /* cap bulge ~26px, decay within leg */
+        var decay=Math.exp(-elapsed/tau), off=elapsed*decay;
+        head.x+=dvx*off; head.y+=dvy*off;
+        var dedt=(glideEase(p+0.01,seg.s0,seg.s1)-glideEase(p-0.01,seg.s0,seg.s1))/(0.02*seg.dur);
+        var velX=head.dx*20*dedt+dvx*decay*(1-elapsed/tau);
+        var velY=head.dy*20*dedt+dvy*decay*(1-elapsed/tau);
+        if(Math.hypot(velX,velY)>0.5){ head.dx=velX; head.dy=velY; }
+      }
+    }
+    var vFade=1;
+    if(i===0) vFade*=easeInOut(clamp(elapsed/0.3,0,1));
+    if(i===stops.length-2) vFade*=easeInOut(clamp((seg.dur-elapsed)/0.35,0,1));
+    if(head.visible!==false&&!rectUnderCard(head.x-38,head.y-38,76,76)){
+      var prevMode=i>0?stops[i-1].mode:null;
+      var modeBlend=prevMode&&prevMode!==stops[i].mode
+        ? easeInOut(clamp(elapsed/Math.min(0.3,seg.dur*0.5),0,1)) : 1;
+      if(modeBlend<1) drawVehicle(head,prevMode,vFade*(1-modeBlend));
+      drawVehicle(head, stops[i].mode, vFade*modeBlend);
+    }
   } else if(seg.type==="dwell"&&seg.index>0){
-    strokeArc(stops[seg.index-1],stops[seg.index],1,0.9);
+    strokeArc(stops[seg.index-1],stops[seg.index],1,0.9*(1-easeInOut(clamp(p*seg.dur/0.9,0,1))));
   } else if(seg.type==="outro"&&stops.length>1){
     strokeArc(stops[stops.length-2],stops[stops.length-1],1,
       0.9*(1-easeInOut(clamp(p/0.3,0,1))));
@@ -1060,8 +1199,8 @@ function drawRoute(seg,p,cam,occluders){
   var emphasis=stops.map(function(_,i){
     if(seg.type==="dwell") return seg.index===i?1:0;
     if(seg.type==="fly"){
-      if(seg.index===i) return 1-easeInOut(p);
-      if(seg.index+1===i) return easeInOut(p);
+      if(seg.index===i) return 1-glideE;
+      if(seg.index+1===i) return glideE;
       return 0;
     }
     if(seg.type==="intro") return i===0?easeInOut(p):0;
@@ -1078,24 +1217,29 @@ function drawRoute(seg,p,cam,occluders){
     if(underCard(pt.x,pt.y,16)) return;
     ctx.save();
     ctx.globalAlpha=easeInOut(clamp(emphasis[i]/0.25,0,1));
-    ctx.beginPath(); ctx.arc(pt.x,pt.y,6+3*emphasis[i],0,7);
+    ctx.beginPath(); ctx.arc(pt.x,pt.y,5+2.5*emphasis[i],0,7);
     ctx.fillStyle=mixHex("#FFFFFF",PEACHD.charAt(0)==="#"?PEACHD:"#FF9EBB",emphasis[i]); ctx.fill();
-    ctx.lineWidth=3; ctx.strokeStyle=NAVY; ctx.stroke();
+    ctx.lineWidth=2.6; ctx.strokeStyle=NAVY; ctx.stroke();
     ctx.restore();
   });
-  /* Labels crossfade origin -> destination mid-flight instead of
-     swapping at the halfway point. When the two pins are close on
-     screen the origin label drifts up out of the way (a continuous
+  /* Minimal labels, like the personal cut: one city name at a time.
+     The departing label fades out over the first stretch of the leg
+     and the destination fades in only on approach, so the map is
+     never carrying two competing names. When the two pins are close
+     on screen the origin label drifts up out of the way (a continuous
      function of pin separation, so it never jumps), and labels are
      kept inside the frame edges. */
   if(state.showLabels){
     var labels=[];
     stops.forEach(function(s,i){
-      var labelAlpha=easeInOut(clamp((emphasis[i]-0.3)/0.4,0,1));
+      var labelAlpha;
+      if(seg.type==="fly"&&seg.index===i) labelAlpha=1-easeInOut(clamp(glideE/0.38,0,1));
+      else if(seg.type==="fly"&&seg.index+1===i) labelAlpha=easeInOut(clamp((glideE-0.62)/0.38,0,1));
+      else labelAlpha=easeInOut(clamp((emphasis[i]-0.3)/0.4,0,1));
       if(labelAlpha<=0.01) return;
       var pt=pinPts[i];
       if(!pt.visible||pt.x<-80||pt.x>W+80||pt.y<-60||pt.y>H+60) return;
-      var label=stopLabel(s), size=17+4*emphasis[i];
+      var label=stopLabel(s), size=15+3*emphasis[i];
       ctx.font=canvasFont(800,size);
       labels.push({ i:i,pt:pt,label:label,size:size,alpha:labelAlpha,
                     w:ctx.measureText(label).width,dy:0 });
@@ -1113,7 +1257,7 @@ function drawRoute(seg,p,cam,occluders){
       ctx.save(); ctx.globalAlpha=L.alpha;
       ctx.font=canvasFont(800,L.size);
       ctx.textAlign="center";
-      ctx.lineWidth=5; ctx.strokeStyle=hexA(BLUE.charAt(0)==="#"?BLUE:"#A9D9F7",0.92);
+      ctx.lineWidth=4; ctx.strokeStyle=hexA(BLUE.charAt(0)==="#"?BLUE:"#6FBFFF",0.92);
       ctx.strokeText(L.label,cx,cy);
       ctx.fillStyle=NAVY; ctx.fillText(L.label,cx,cy);
       ctx.restore();
@@ -1158,11 +1302,13 @@ function roundRect(x,y,w,h,r){
 }
 /* Photo-card timing, in timeline seconds (so preview at any speed and
    the real-time export all sample the exact same motion): the pop is
-   arrival-timed — it starts growing out of its pin exactly when the
-   leg lands (dwell start), never before, peaks at ~1.04 scale a beat
-   after touchdown, holds at full size for the whole dwell, then
-   shrinks back into its pin across the departure itself. */
-var POP_IN=0.85, POP_OUT=0.55;
+   arrival-timed — it starts growing out of its pin exactly as the
+   glide passes through the city, peaks at ~1.04 scale a beat later,
+   holds at full size while the map keeps gliding underneath it (the
+   card is screen-anchored, the map is not frozen), then shrinks back
+   into its departing pin before the next city pops. Pop/hold/shrink
+   lengths come from buildTimeline, scaled to each stop's cycle so a
+   short hop's card still settles and clears in time. */
 /* Composition: no top pill (the title card already says it), bottom
    card anchored low and slim so the map gets the frame, still ending
    above the TikTok caption/progress zone on 9:16. */
@@ -1171,23 +1317,14 @@ function bottomCardH(){ return 112; }
 function polaroidState(stop,index,t){
   var d=timeline.dwells&&timeline.dwells[index];
   if(!d) return null;
-  /* On long routes the whole pop scales with the pace factor, so the
-     card still settles and holds inside its shortened dwell instead of
-     lagging a stop behind. Pace is 1 up to 25 stops: unchanged there. */
-  var pace=timeline.paceScale||1;
-  /* Floor the pop durations: on a 93-stop route the pace-scaled pop-in
-     was ~0.28 timeline seconds, so the spring read as a step. Floors
-     keep ~16 frames of spring at 60fps (2x). Pop-out is capped to the
-     departing leg so the card has shrunk into its pin before the
-     next photo pops, however short the hop. */
-  var dwellDur=d.end-d.start;
-  var popIn=Math.max(POP_IN*pace,Math.min(0.55,dwellDur*1.15));
-  var popOut=clamp(Math.max(POP_OUT*pace,0.38),0.25,Math.max(0.25,(d.flyDur||POP_OUT)*0.92));
+  var popIn=d.popIn||0.5, popOut=d.popOut||0.4;
   var sign=stopHash(stop)%2?-1:1, finalRot=sign*0.045;
   var inStart=d.start;
-  /* Beat sync may nudge a pop onto a later beat, never before arrival. */
-  if(typeof beatShiftFor==="function") inStart+=Math.max(0,beatShiftFor(index,d.start));
-  var outStart=d.end, outEnd=outStart+popOut; /* hold through departure */
+  /* Beat sync may nudge a pop onto a later beat, never before arrival
+     and never so late it eats the hold on a short hop. */
+  if(typeof beatShiftFor==="function")
+    inStart+=clamp(Math.max(0,beatShiftFor(index,d.start)),0,Math.max(0,(d.cycle||1)*0.15));
+  var outStart=Math.max(d.end,inStart+popIn*0.8), outEnd=outStart+popOut;
   if(t<inStart||t>=outEnd) return null;
   if(t<outStart){
     var x=clamp((t-inStart)/popIn,0,1), f=springSettle(x);
@@ -1212,7 +1349,12 @@ function stopPhotos(stop){
 }
 function polaroidGeom(stop,cam,anim){
   var pt=project(stop.lat,stop.lng,cam);
-  if(!pt.visible) return null;
+  /* The card is screen-anchored (below), so it must not vanish if its
+     pin swings to the globe's far side during a long departure —
+     clamp the pin for the scale-about-pin math and just skip the
+     connector dot when the pin itself is not on screen. */
+  var ptVisible=pt.visible&&pt.x>-40&&pt.x<W+40&&pt.y>-40&&pt.y<H+40;
+  if(!ptVisible) pt={ x:clamp(pt.x,-40,W+40), y:clamp(pt.y,-40,H+40), visible:false };
   var photos=stopPhotos(stop);
   /* Never export placeholders: a stop with no photo pops no card at
      all in the video/GIF/poster — the pastel "add your photo" card is
@@ -1224,8 +1366,12 @@ function polaroidGeom(stop,cam,anim){
   var cardTop=H-bottomSafePx()-bottomCardH();
   var pw=Math.min(W*0.58,((cardTop-84)-captionH-pad*2)*0.75+pad*2);
   var iw=pw-pad*2, ih=iw*4/3, ph=ih+pad*2+captionH;
-  var targetX=clamp(pt.x,pw/2+14,W-pw/2-14);
-  var targetY=clamp(pt.y-30,ph/2+64,Math.max(ph/2+64,cardTop-14-ph/2));
+  /* Screen-anchored target: where the pin sat at arrival (frame
+     centre), fixed for the whole pop/hold. The map glides beneath a
+     steady card instead of dragging it across the frame; only the
+     shrink slides the card toward the departing pin. */
+  var targetX=W/2;
+  var targetY=clamp(H*0.45-30,ph/2+64,Math.max(ph/2+64,cardTop-14-ph/2));
   /* True on-screen centre: drawPolaroid scales/rotates about the pin,
      so mid-spring the centre sits between pin and target, not on the
      target. Occlusion tests must use this centre or pins bleed
@@ -1233,7 +1379,7 @@ function polaroidGeom(stop,cam,anim){
   var dRot=anim.rot-anim.finalRot;
   var cosD=Math.cos(dRot), sinD=Math.sin(dRot);
   var ox=targetX-pt.x, oy=targetY-pt.y;
-  return { pt:pt,photos:photos,captionH:captionH,pad:pad,pw:pw,iw:iw,ih:ih,ph:ph,
+  return { pt:pt,ptVisible:ptVisible,photos:photos,captionH:captionH,pad:pad,pw:pw,iw:iw,ih:ih,ph:ph,
            targetX:targetX,targetY:targetY,
            centerX:pt.x+anim.scale*(ox*cosD-oy*sinD),
            centerY:pt.y+anim.scale*(ox*sinD+oy*cosD),
@@ -1349,7 +1495,7 @@ function drawPolaroid(stop,cam,anim,geom){
   ctx.restore();
   /* Connector dot at the pin — only when the pin sits outside the
      card; under the photo it stays hidden (polaroid is top layer). */
-  if(!pointInPolaroid(pt.x,pt.y,g,2)){
+  if(g.ptVisible&&!pointInPolaroid(pt.x,pt.y,g,2)){
     ctx.save();
     ctx.globalAlpha=clamp(anim.alpha,0,1);
     ctx.beginPath(); ctx.arc(pt.x,pt.y,5,0,7); ctx.fillStyle=PEACHD; ctx.fill();
@@ -1389,7 +1535,7 @@ function drawChrome(seg,p){
     info=legInfo(stops[seg.index],stops[seg.index+1],seg.index+1,seg.miles);
     if(seg.index>0){
       prevInfo=dwellInfo(seg.index);
-      blend=easeInOut(clamp((state.time-seg.start)/Math.min(0.35,seg.dur*0.5),0,1));
+      blend=easeInOut(clamp((state.time-seg.start)/Math.min(0.55,seg.dur*0.7),0,1));
     }
   } else {
     info=dwellInfo(seg.index||0);
@@ -1584,18 +1730,20 @@ document.getElementById("restartBtn").addEventListener("click",function(){
   state.time=0; state.playing=true; syncTransport();
   if(typeof syncMusicPlayback==="function") syncMusicPlayback(true);
 });
-/* Jump between stop dwells — handy for checking one polaroid without
-   scrubbing, especially at 3x/4x preview speed. */
+/* Jump between stop arrivals — handy for checking one polaroid
+   without scrubbing, especially at 3x/4x preview speed. Lands a beat
+   after arrival so the card is settled, not mid-pop. */
 function jumpToStop(dir){
   if(state.recording||!timeline.dwells.length) return;
   var target=null, idx=-1;
+  function settled(d){ return d.start+Math.min(0.4,(d.cycle||1)*0.45); }
   if(dir>0){
     for(var i=0;i<timeline.dwells.length;i++)
-      if(timeline.dwells[i].start>state.time+0.05){ target=timeline.dwells[i].start; idx=i; break; }
+      if(timeline.dwells[i].start>state.time+0.05){ target=settled(timeline.dwells[i]); idx=i; break; }
     if(target===null){ target=timeline.total; }
   } else {
     for(var j=timeline.dwells.length-1;j>=0;j--)
-      if(timeline.dwells[j].start<state.time-0.05){ target=timeline.dwells[j].start; idx=j; break; }
+      if(timeline.dwells[j].start<state.time-0.05){ target=settled(timeline.dwells[j]); idx=j; break; }
     if(target===null){ target=0; }
   }
   state.time=target; render(); syncTransport();
@@ -2304,10 +2452,16 @@ function sfxChime(){
 function checkSfxCrossings(prev,now){
   if(!state.sfxOn||now<=prev||!audioCtx||audioCtx.state!=="running") return;
   timeline.segs.forEach(function(seg){
+    /* Pop lands on each city arrival (= departing leg start, and the
+       final hold); the whoosh follows a beat later as the glide
+       accelerates away, instead of stacking on the pop. */
     if(seg.start>prev&&seg.start<=now){
-      if(seg.type==="dwell") sfxPop();
-      else if(seg.type==="fly") sfxWhoosh();
+      if(seg.type==="dwell"||seg.type==="fly") sfxPop();
       else if(seg.type==="outro") sfxChime();
+    }
+    if(seg.type==="fly"){
+      var whooshAt=seg.start+Math.min(0.35,seg.dur*0.45);
+      if(whooshAt>prev&&whooshAt<=now) sfxWhoosh();
     }
   });
 }
@@ -2864,7 +3018,7 @@ function applyTheme(key){
   root.setProperty("--line",page.line); root.setProperty("--muted",page.muted);
   root.setProperty("--bg1",page.bg1); root.setProperty("--bg2",page.bg2);
   root.setProperty("--tint",page.tint); root.setProperty("--tint2",page.tint2);
-  BLUE=t.bg; NAVY=t.ink; SOFT=t.soft; MUTEDC=t.muted;
+  BLUE=t.canvasBg||t.bg; NAVY=t.ink; SOFT=t.soft; MUTEDC=t.muted;
   PEACH=t.accent; PEACHD=t.accentDeep; LAND_STROKE=t.landStroke;
   LAND_FILL=t.landFill||"#FFFFFF"; GLOBE_EDGE_RGB=t.globeEdgeRGB||"61,90,128";
   ROUTE_RGB=t.routeRGB||"19,41,75"; CARD_FILL=t.cardFill||"rgba(255,255,255,0.96)";
@@ -2883,7 +3037,7 @@ function applyTheme(key){
 document.getElementById("themeSwatches").innerHTML=Object.keys(THEMES).map(function(k){
   var t=THEMES[k];
   return '<button class="swatch" data-theme="'+k+'" aria-pressed="'+(k===state.theme)+'">'
-    +'<i style="background:linear-gradient(135deg,'+t.bg+' 55%,'+t.accent+' 55%)"></i>'+t.label+'</button>';
+    +'<i style="background:linear-gradient(135deg,'+(t.canvasBg||t.bg)+' 55%,'+t.accent+' 55%)"></i>'+t.label+'</button>';
 }).join("");
 document.getElementById("themeSwatches").addEventListener("click",function(e){
   var b=e.target.closest("[data-theme]"); if(!b) return;
@@ -2921,7 +3075,7 @@ function syncStyleControls(){
   var t=THEMES[state.theme]||THEMES.blue;
   document.getElementById("textColorInput").value=state.textColor||t.ink;
   document.getElementById("accentColorInput").value=state.accentColor||t.accentDeep;
-  document.getElementById("bgColorInput").value=state.bgColor||t.bg;
+  document.getElementById("bgColorInput").value=state.bgColor||t.canvasBg||t.bg;
 }
 function setMapMode(mode){
   if(state.recording) return;
@@ -4068,7 +4222,7 @@ function drawExamplePreview(cv,ex,t){
     if(minLat<-60){ maxLat+=-60-minLat; minLat=-60; }
   }
   function proj(lat,lng){ return [ (lng-minLng)/(maxLng-minLng)*w, h-(lat-minLat)/(maxLat-minLat)*h ]; }
-  g.fillStyle=theme.bg; g.fillRect(0,0,w,h);
+  g.fillStyle=theme.canvasBg||theme.bg; g.fillRect(0,0,w,h);
   g.save(); g.beginPath(); g.rect(0,0,w,h); g.clip();
   if(typeof LAND!=="undefined") unwrappedLand().forEach(function(entry){
     [-360,0,360].forEach(function(off){
