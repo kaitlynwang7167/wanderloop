@@ -319,7 +319,9 @@ var CITIES = [
 ["Cliffs of Moher","Ireland","🇮🇪",52.97,-9.43],["Galway","Ireland","🇮🇪",53.27,-9.06],
 ["Howth","Ireland","🇮🇪",53.39,-6.07],["Zaandam","Netherlands","🇳🇱",52.44,4.83],
 ["Mechelen","Belgium","🇧🇪",51.03,4.48],["Ghent","Belgium","🇧🇪",51.05,3.72],
-["Leuven","Belgium","🇧🇪",50.88,4.70]
+["Leuven","Belgium","🇧🇪",50.88,4.70],
+/* Append new places at the end only: share links store dataset indexes. */
+["Kehl","Germany","🇩🇪",48.57,7.82]
 ];
 var CITY_MAP = {};
 CITIES.forEach(function(c){ CITY_MAP[c[0].toLowerCase()] = c; });
