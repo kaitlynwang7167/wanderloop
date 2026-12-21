@@ -304,23 +304,7 @@ var CITIES = [
 ["Tbilisi","Georgia","🇬🇪",41.72,44.78],["Yerevan","Armenia","🇦🇲",40.19,44.51],
 ["Baku","Azerbaijan","🇦🇿",40.41,49.87],["Perth","Australia","🇦🇺",-31.95,115.86],
 ["Brisbane","Australia","🇦🇺",-27.47,153.03],["Cairns","Australia","🇦🇺",-16.92,145.77],
-["Wellington","New Zealand","🇳🇿",-41.29,174.78],["Tahiti","French Polynesia","🇵🇫",-17.65,-149.43],
-/* Smaller places + classic day trips (return visits to a base city are
-   just another stop with the same placeId, its own date and photo). */
-["San Antonio","United States","🇺🇸",29.42,-98.49],["New Canaan","United States","🇺🇸",41.15,-73.49],
-["Sleepy Hollow","United States","🇺🇸",41.08,-73.86],["Governors Island","United States","🇺🇸",40.69,-74.02],
-["Versailles","France","🇫🇷",48.80,2.13],["Rouen","France","🇫🇷",49.44,1.10],
-["Giverny","France","🇫🇷",49.08,1.53],["Colmar","France","🇫🇷",48.08,7.36],
-["Riquewihr","France","🇫🇷",48.17,7.30],["Vaxholm","Sweden","🇸🇪",59.40,18.35],
-["Pärnu","Estonia","🇪🇪",58.39,24.50],["Suwon","South Korea","🇰🇷",37.26,127.03],
-["Pattaya","Thailand","🇹🇭",12.92,100.88],["Rayong","Thailand","🇹🇭",12.68,101.28],
-["Kamakura","Japan","🇯🇵",35.32,139.55],["Enoshima","Japan","🇯🇵",35.30,139.48],
-["Nikko","Japan","🇯🇵",36.72,139.70],["Kawagoe","Japan","🇯🇵",35.93,139.49],
-["Yokohama","Japan","🇯🇵",35.44,139.64],["Giant's Causeway","United Kingdom","🇬🇧",55.24,-6.51],
-["Cliffs of Moher","Ireland","🇮🇪",52.97,-9.43],["Galway","Ireland","🇮🇪",53.27,-9.06],
-["Howth","Ireland","🇮🇪",53.39,-6.07],["Zaandam","Netherlands","🇳🇱",52.44,4.83],
-["Mechelen","Belgium","🇧🇪",51.03,4.48],["Ghent","Belgium","🇧🇪",51.05,3.72],
-["Leuven","Belgium","🇧🇪",50.88,4.70]
+["Wellington","New Zealand","🇳🇿",-41.29,174.78],["Tahiti","French Polynesia","🇵🇫",-17.65,-149.43]
 ];
 var CITY_MAP = {};
 CITIES.forEach(function(c){ CITY_MAP[c[0].toLowerCase()] = c; });
@@ -331,7 +315,7 @@ ORD:"Chicago",MIA:"Miami",LAS:"Las Vegas",SEA:"Seattle",DEN:"Denver",AUS:"Austin
 MSY:"New Orleans",BNA:"Nashville",HNL:"Honolulu",ANC:"Anchorage",ATL:"Atlanta",DFW:"Dallas",
 IAH:"Houston",PHX:"Phoenix",SAN:"San Diego",PDX:"Portland",DCA:"Washington DC",IAD:"Washington DC",
 PHL:"Philadelphia",SLC:"Salt Lake City",MSP:"Minneapolis",DTW:"Detroit",CLT:"Charlotte",MCO:"Orlando",
-STL:"St. Louis",SAT:"San Antonio",YYZ:"Toronto",YVR:"Vancouver",YUL:"Montreal",YYC:"Calgary",MEX:"Mexico City",
+STL:"St. Louis",YYZ:"Toronto",YVR:"Vancouver",YUL:"Montreal",YYC:"Calgary",MEX:"Mexico City",
 CUN:"Cancún",GDL:"Guadalajara",SJD:"Los Cabos",PVR:"Puerto Vallarta",SJU:"San Juan",HAV:"Havana",
 AUA:"Aruba",SDQ:"Santo Domingo",PUJ:"Punta Cana",MBJ:"Montego Bay",NAS:"Nassau",CTG:"Cartagena",
 BOG:"Bogotá",MDE:"Medellín",LIM:"Lima",CUZ:"Cusco",SCL:"Santiago",EZE:"Buenos Aires",GIG:"Rio de Janeiro",
@@ -348,18 +332,17 @@ AYT:"Antalya",DBV:"Dubrovnik",SPU:"Split",LJU:"Ljubljana",MLA:"Valletta",ZRH:"Zu
 FEZ:"Fes",CMN:"Casablanca",TNG:"Tangier",TUN:"Tunis",CAI:"Cairo",CPT:"Cape Town",JNB:"Johannesburg",
 NBO:"Nairobi",ZNZ:"Zanzibar",ACC:"Accra",LOS:"Lagos",DXB:"Dubai",DOH:"Doha",MCT:"Muscat",TLV:"Tel Aviv",
 DEL:"Delhi",BOM:"Mumbai",JAI:"Jaipur",GOI:"Goa",CMB:"Colombo",MLE:"Malé",DAC:"Dhaka",KTM:"Kathmandu",
-BKK:"Bangkok",DMK:"Bangkok",CNX:"Chiang Mai",HKT:"Phuket",KUL:"Kuala Lumpur",SIN:"Singapore",DPS:"Bali",CGK:"Jakarta",
+BKK:"Bangkok",CNX:"Chiang Mai",HKT:"Phuket",KUL:"Kuala Lumpur",SIN:"Singapore",DPS:"Bali",CGK:"Jakarta",
 HAN:"Hanoi",SGN:"Ho Chi Minh City",DAD:"Da Nang",RGN:"Yangon",REP:"Siem Reap",HKG:"Hong Kong",
 TPE:"Taipei",PVG:"Shanghai",PEK:"Beijing",PKX:"Beijing",CTU:"Chengdu",XIY:"Xi'an",CAN:"Guangzhou",
-SZX:"Shenzhen",MFM:"Macau",ICN:"Seoul",GMP:"Seoul",PUS:"Busan",CJU:"Jeju",NRT:"Tokyo",HND:"Tokyo",TYO:"Tokyo",
+SZX:"Shenzhen",MFM:"Macau",ICN:"Seoul",GMP:"Seoul",PUS:"Busan",CJU:"Jeju",NRT:"Tokyo",HND:"Tokyo",
 KIX:"Osaka",CTS:"Sapporo",FUK:"Fukuoka",UBN:"Ulaanbaatar",ALA:"Almaty",TBS:"Tbilisi",EVN:"Yerevan",
 GYD:"Baku",SYD:"Sydney",MEL:"Melbourne",PER:"Perth",BNE:"Brisbane",CNS:"Cairns",AKL:"Auckland",
 WLG:"Wellington",ZQN:"Queenstown",NAN:"Fiji",PPT:"Tahiti"
 };
 var ALIASES = { "ny":"New York","la":"Los Angeles","sf":"San Francisco","vegas":"Las Vegas",
 "dc":"Washington DC","washington":"Washington DC","rio":"Rio de Janeiro",
-"kl":"Kuala Lumpur","hcmc":"Ho Chi Minh City","saigon":"Ho Chi Minh City","hk":"Hong Kong",
-"vernon-giverny":"Giverny","vernon":"Giverny","parnu":"Pärnu","reykjavik":"Reykjavík" };
+"kl":"Kuala Lumpur","hcmc":"Ho Chi Minh City","saigon":"Ho Chi Minh City","hk":"Hong Kong" };
 function cityCode(c){
   for(var code in CODES) if(CODES[code]===c[0]) return code;
   return "";
@@ -476,8 +459,8 @@ var LAND_BBOX=LAND.map(function(ring){
   return [minX,minY,maxX,maxY];
 });
 
-var MODES = { plane:"✈️", train:"🚆", bus:"🚌", ferry:"⛴️", car:"🚗" };
-var MODE_LABEL = { plane:"Flight", train:"Train", bus:"Bus", ferry:"Ferry", car:"Car" };
+var MODES = { plane:"✈️", train:"🚆", car:"🚗", bus:"🚌", ferry:"⛴️" };
+var MODE_LABEL = { plane:"Flight", train:"Train", car:"Car", bus:"Bus", ferry:"Ferry" };
 var PASTELS = ["#FFD1DC","#CDEFFF","#FFF1C9","#D8F5DF","#E6DEFF","#FFC9D6"];
 
 /* ============================== STATE ============================== */
@@ -595,14 +578,6 @@ function makeStop(cityArr, date, mode){
            lat:cityArr[3], lng:cityArr[4], date:date||"", endDate:"", mode:mode||"plane",
            photo:null, photoImg:null, photoName:"", fx:0.5, fy:0.5, photos:[], photoMeta:[] };
 }
-/* A return visit / day-trip return: same place, brand-new stop with
-   its own UUID, empty date and no photo — never a copy of the earlier
-   visit's date or photos. */
-function freshStopLike(stop,mode){
-  var fresh=makeStop([stop.name,stop.country,stop.flag,stop.lat,stop.lng],"",mode||"plane");
-  if(stop.placeId) fresh.placeId=stop.placeId;
-  return fresh;
-}
 var DEMO_ROUTE = [
   ["New York","2026-01-03","plane"],["Reykjavík","2026-02-14","plane"],
   ["Paris","2026-03-08","train"],["Amsterdam","2026-03-15","train"],
@@ -628,7 +603,7 @@ function stats(){
   var miles=0, countries={}, places={};
   state.stops.forEach(function(s){
     if(s.country) countries[s.country]=1;
-    places[s.placeId||(s.name.toLowerCase()+"|"+(s.country||"").toLowerCase())]=1;
+    places[s.name.toLowerCase()]=1;
   });
   for(var i=0;i<state.stops.length-1;i++) miles+=haversineMiles(state.stops[i],state.stops[i+1]);
   return { legs:Math.max(0,state.stops.length-1), places:Object.keys(places).length,
@@ -641,30 +616,33 @@ function fmtDist(miles){
 function distValue(miles){
   return state.units==="km" ? Math.round(miles*1.60934) : Math.round(miles);
 }
-/* Segments: intro, [dwell stop, fly to next]*, dwell last, outro.
-   Long routes (a full year: return visits + day trips, >25 stops)
-   dwell briefly on stops with no photo yet, so 90+ stops still make
-   a ~90s film at the default 2x instead of a 4-minute one. */
-function dwellFor(stop,totalStops){
-  if(totalStops<=25) return 1.25;
-  var hasPhoto=(stop.photos&&stop.photos.length)||stop.photoImg||stop.photo;
-  return hasPhoto?0.85:0.35;
+/* Long-route pacing: routes up to 25 stops keep the original timing
+   exactly. Past that, fly + dwell shrink by (25/n)^0.84 so total length
+   grows only slowly with stop count — a 93-stop year lands at ~90s of
+   timeline (~45s exported at 2x) instead of ~210s+ (~105s at 2x), while
+   longer legs still fly longer than short hops. Intro/outro never
+   shrink, and dwell/fly floors keep very long routes legible. */
+function paceScaleFor(stopCount){
+  if(stopCount<=25) return 1;
+  return Math.pow(25/stopCount,0.84);
 }
+/* Segments: intro, [dwell stop, fly to next]*, dwell last, outro */
 function buildTimeline(){
   var segs=[], dwells=[], t=0;
+  var pace=paceScaleFor(state.stops.length);
+  var dwellDur=Math.max(0.32,1.25*pace);
   function push(type,dur,extra){ var s={type:type,start:t,dur:dur}; if(extra)for(var k in extra)s[k]=extra[k]; segs.push(s); t+=dur; }
   push("intro",2.4);
   state.stops.forEach(function(s,i){
-    var dwell=dwellFor(s,state.stops.length);
-    push("dwell",dwell,{index:i});
-    dwells[i]={start:t-dwell,end:t};
+    push("dwell",dwellDur,{index:i});
+    dwells[i]={start:t-dwellDur,end:t};
     if(i<state.stops.length-1){
       var mi=haversineMiles(s,state.stops[i+1]);
-      push("fly",Math.min(2.6,Math.max(1.3,1.1+mi/2600)),{index:i,miles:mi});
+      push("fly",Math.max(0.34,Math.min(2.6,Math.max(1.3,1.1+mi/2600))*pace),{index:i,miles:mi});
     }
   });
   push("outro",3.2);
-  return { segs:segs, total:t, dwells:dwells };
+  return { segs:segs, total:t, dwells:dwells, paceScale:pace };
 }
 var timeline = buildTimeline();
 function refreshTimeline(){ timeline = buildTimeline(); if(state.time>timeline.total) state.time=timeline.total; }
@@ -1016,17 +994,22 @@ var POP_IN=0.85, POP_IN_LEAD=0.3, POP_OUT=0.55, POP_OUT_LEAD=0.12;
 function polaroidState(stop,index,t){
   var d=timeline.dwells&&timeline.dwells[index];
   if(!d) return null;
+  /* On long routes the whole pop scales with the pace factor, so the
+     card still settles and holds inside its shortened dwell instead of
+     lagging a stop behind. Pace is 1 up to 25 stops: unchanged there. */
+  var pace=timeline.paceScale||1;
+  var popIn=POP_IN*pace, popOut=POP_OUT*pace;
   var sign=stopHash(stop)%2?-1:1, finalRot=sign*0.045;
-  var inStart=d.start-(index===0?0.12:POP_IN_LEAD);
+  var inStart=d.start-(index===0?0.12:POP_IN_LEAD)*pace;
   if(typeof beatShiftFor==="function") inStart+=beatShiftFor(index,d.start);
-  var outStart=d.end-POP_OUT_LEAD, outEnd=outStart+POP_OUT;
+  var outStart=d.end-POP_OUT_LEAD*pace, outEnd=outStart+popOut;
   if(t<inStart||t>=outEnd) return null;
   if(t<outStart){
-    var x=clamp((t-inStart)/POP_IN,0,1), f=springSettle(x);
+    var x=clamp((t-inStart)/popIn,0,1), f=springSettle(x);
     return { scale:0.6+0.4*f, alpha:easeInOut(clamp(x/0.5,0,1)),
              rot:lerp(-sign*0.03,finalRot,f), finalRot:finalRot };
   }
-  var y=clamp((t-outStart)/POP_OUT,0,1), e=easeInOut(y);
+  var y=clamp((t-outStart)/popOut,0,1), e=easeInOut(y);
   return { scale:lerp(1,0.62,e), alpha:1-easeInOut(clamp((y-0.12)/0.88,0,1)),
            rot:finalRot+sign*0.05*e, finalRot:finalRot };
 }
@@ -1739,6 +1722,26 @@ function updateStats(){
     : "";
   updateExportEstimate();
 }
+/* Return visits & day trips: a return is a fresh copy of a place (same
+   pin, no old date or photos) appended to the route; a day trip arms
+   the next added city to slot in right after its base stop, followed
+   by a fresh return to that base. */
+var pendingDayTripId=null;
+function freshStopLike(s,mode){
+  var copy=makeStop([s.name,s.country,s.flag,s.lat,s.lng],"",mode||"plane");
+  copy.placeId=s.placeId;
+  return copy;
+}
+function insertAddedStop(stop){
+  var baseIdx=pendingDayTripId
+    ? state.stops.findIndex(function(s){ return s.id===pendingDayTripId; }) : -1;
+  if(baseIdx<0){ pendingDayTripId=null; state.stops.push(stop); return null; }
+  var base=state.stops[baseIdx];
+  stop.mode=base.mode;
+  state.stops.splice(baseIdx+1,0,stop,freshStopLike(base,base.mode));
+  pendingDayTripId=null;
+  return base;
+}
 function renderStops(){
   refreshTimeline(); updateStats(); syncUndoBtn();
   if(typeof scheduleAutosave==="function") scheduleAutosave();
@@ -1788,9 +1791,9 @@ function renderStops(){
             +'<span>Photo ↕</span><input type="range" min="0" max="100" value="'+Math.round((s.fy==null?0.5:s.fy)*100)+'" data-field="fy" aria-label="Photo vertical position for '+esc(s.name)+'"></div>'
           : "")
       + leg
-      +'<div class="stop-helpers">'
-      +  '<button class="helper-chip" data-act="return" title="Add a fresh return visit to '+esc(s.name)+' at the end of the route — its own date and photo">↩ Return visit</button>'
-      +  '<button class="helper-chip" data-act="daytrip" title="Add a day trip from '+esc(s.name)+' and come back here">⇄ Day trip from here</button>'
+      +'<div class="stop-actions">'
+      +  '<button class="chip" data-act="return" aria-label="Add a return visit to '+esc(s.name)+' at the end of the route">↩ Return visit</button>'
+      +  '<button class="chip" data-act="daytrip" aria-pressed="'+(pendingDayTripId===s.id)+'" aria-label="Add a day trip from '+esc(s.name)+'">⇄ Day trip from here</button>'
       +'</div>'
       +'</div>';
   }).join("");
@@ -1819,27 +1822,28 @@ stopList.addEventListener("click",function(e){
   var idx=state.stops.findIndex(function(s){return s.id===id;});
   if(idx<0) return;
   var act=btn.dataset.act;
-  if(act==="return"){
-    pushHistory("Return visit to "+state.stops[idx].name);
-    state.stops.push(freshStopLike(state.stops[idx],"plane"));
-    trackRouteStarted(); trackEvent("stop_added",{ count:1 });
-    renderStops();
-    toast("Return visit added — a fresh "+state.stops[state.stops.length-1].name
-      +" at the end, with its own date + photo ↩");
-    return;
-  }
-  if(act==="daytrip"){
-    pendingDayTrip={ baseId:state.stops[idx].id, baseName:state.stops[idx].name };
-    var ci=document.getElementById("cityInput");
-    ci.scrollIntoView({behavior:"smooth",block:"center"}); ci.focus();
-    toast("Pick the day-trip place — it'll slot in after "+pendingDayTrip.baseName
-      +" and bring you back ⇄");
-    return;
-  }
   if(act==="up"&&idx===0) return;
   if(act==="down"&&idx===state.stops.length-1) return;
-  pushHistory("Remove stop");
-  if(act==="del"){ var gone=state.stops.splice(idx,1)[0]; toast("Removed "+gone.name+" — Undo brings it back"); }
+  if(act==="daytrip"){
+    if(pendingDayTripId===id){ pendingDayTripId=null; renderStops(); toast("Day trip cancelled"); return; }
+    pendingDayTripId=id; renderStops();
+    toast("Add your day-trip city — it slots in after "+state.stops[idx].name+", then back to "+state.stops[idx].name+" ⇄");
+    var ci=document.getElementById("cityInput");
+    ci.scrollIntoView({behavior:"smooth",block:"center"}); ci.focus();
+    return;
+  }
+  pushHistory(act==="del"?"Remove stop":act==="return"?"Return visit":"Edit stop");
+  if(act==="return"){
+    var ret=freshStopLike(state.stops[idx]);
+    state.stops.push(ret);
+    trackRouteStarted(); trackEvent("stop_added",{ count:1 });
+    toast("Return to "+ret.name+" added at the end ↩ — set its date and photo");
+  }
+  else if(act==="del"){
+    var gone=state.stops.splice(idx,1)[0];
+    if(pendingDayTripId===gone.id) pendingDayTripId=null;
+    toast("Removed "+gone.name+" — Undo brings it back");
+  }
   else if(act==="dup"){
     var copy=Object.assign({},state.stops[idx]); copy.id=newUuid();
     copy.photos=(state.stops[idx].photos||[]).map(function(ph){ return makePhoto(ph); });
@@ -1939,35 +1943,14 @@ stopList.addEventListener("change",function(e){
 var cityInput=document.getElementById("cityInput");
 var citySuggest=document.getElementById("citySuggest");
 var suggestItems=[], suggestActive=-1;
-/* Set by a stop's "Day trip from here" button: the next place picked
-   is inserted right after that base stop, followed by a fresh return
-   to the base (base -> day trip -> base), preserving the base's
-   original onward transport on the return stop. */
-var pendingDayTrip=null;
 function addCity(c,quiet){
-  if(pendingDayTrip&&!quiet){
-    var baseIdx=state.stops.findIndex(function(x){ return x.id===pendingDayTrip.baseId; });
-    var baseName=pendingDayTrip.baseName;
-    pendingDayTrip=null;
-    if(baseIdx>-1){
-      pushHistory("Day trip to "+c[0]);
-      var base=state.stops[baseIdx], onward=base.mode;
-      var dayStop=makeStop(c,"","train");
-      var backStop=freshStopLike(base,onward);
-      base.mode="train";
-      state.stops.splice(baseIdx+1,0,dayStop,backStop);
-      trackRouteStarted(); trackEvent("stop_added",{ count:2 });
-      renderStops();
-      toast("Day trip added: "+baseName+" → "+c[0]+" → "+baseName
-        +" — tweak the transport on each leg if needed ⇄");
-      return;
-    }
-  }
   if(!quiet) pushHistory("Add "+c[0]);
-  state.stops.push(makeStop(c,"","plane"));
-  trackRouteStarted(); trackEvent("stop_added",{ count:1 });
+  var base=insertAddedStop(makeStop(c,"","plane"));
+  trackRouteStarted(); trackEvent("stop_added",{ count:base?2:1 });
   renderStops();
-  if(!quiet) toast("Added "+c[0]+" "+c[2]+" — stop "+state.stops.length);
+  if(!quiet) toast(base
+    ? "Day trip added: "+base.name+" ⇄ "+c[0]+" — back to "+base.name+" after"
+    : "Added "+c[0]+" "+c[2]+" — stop "+state.stops.length);
 }
 function addCityByName(name){
   var c=findCity(name);
@@ -2046,33 +2029,20 @@ document.getElementById("addBtn").addEventListener("click",function(){
     toast("Hmm, don't know that one — pick from the suggestions or add it by coordinates below");
   }
 });
-/* Paste a whole route. Repeat places stay as separate stops (return
-   visits, day trips: "Paris → Versailles (train) → Paris (train)");
-   a trailing "(train)"/"(car)"/… says how you travelled TO that stop. */
-function parsePasteRoute(raw){
-  var parts=String(raw||"").split(/\s*(?:->|→|=>|>|,|;|\||\n)\s*/)
-    .map(function(x){return x.trim();}).filter(Boolean);
+/* paste a whole route */
+document.getElementById("pasteBtn").addEventListener("click",function(){
+  var raw=document.getElementById("pasteInput").value;
+  var parts=raw.split(/\s*(?:->|→|=>|>|,|;|\||\n)\s*/).map(function(x){return x.trim();}).filter(Boolean);
+  if(!parts.length){ toast("Paste a route first — e.g. NYC → Paris → Tokyo"); return; }
   var found=[], missing=[];
   parts.forEach(function(part){
-    var mm=part.match(/\(\s*(flight|plane|train|bus|ferry|car)\s*\)\s*$/i);
     var c=findCity(part.replace(/\s*\(.*\)\s*$/,""));
-    if(c) found.push({ c:c, mode:mm?(mm[1].toLowerCase()==="flight"?"plane":mm[1].toLowerCase()):null });
-    else missing.push(part);
+    if(c) found.push(c); else missing.push(part);
   });
-  return { found:found, missing:missing, parts:parts };
-}
-document.getElementById("pasteBtn").addEventListener("click",function(){
-  var parsed=parsePasteRoute(document.getElementById("pasteInput").value);
-  if(!parsed.parts.length){ toast("Paste a route first — e.g. NYC → Paris → Tokyo"); return; }
-  var found=parsed.found, missing=parsed.missing;
   if(found.length){
+    pendingDayTripId=null;
     pushHistory("Paste route");
-    var prevStop=state.stops[state.stops.length-1]||null;
-    found.forEach(function(f){
-      var stop=makeStop(f.c,"","plane");
-      if(prevStop&&f.mode) prevStop.mode=f.mode;
-      state.stops.push(stop); prevStop=stop;
-    });
+    found.forEach(function(c){ state.stops.push(makeStop(c,"","plane")); });
     trackRouteStarted(); trackEvent("stop_added",{ count:found.length });
     renderStops();
     document.getElementById("pasteInput").value="";
@@ -2100,9 +2070,9 @@ document.getElementById("manualAddBtn").addEventListener("click",function(){
     return;
   }
   pushHistory("Add "+name);
-  state.stops.push(makeStop([name,"","📍",lat,lng],"","plane"));
-  trackRouteStarted(); trackEvent("stop_added",{ count:1 });
-  toast("Added "+name+" 📍");
+  var base=insertAddedStop(makeStop([name,"","📍",lat,lng],"","plane"));
+  trackRouteStarted(); trackEvent("stop_added",{ count:base?2:1 });
+  toast(base ? "Day trip added: "+base.name+" ⇄ "+name : "Added "+name+" 📍");
   document.getElementById("manualName").value="";
   document.getElementById("manualLat").value="";
   document.getElementById("manualLng").value="";
@@ -2377,7 +2347,6 @@ document.getElementById("loadRouteInput").addEventListener("change",function(e){
    stops get fresh UUIDs and placeIds are re-derived from the dataset, so
    pre-UUID share links and route files keep working. */
 var AUTOSAVE_KEY="twm-autosave-v1";
-var MAX_STOPS=200; /* a full year with return visits + day trips is ~93 stops */
 var autosaveReady=false, autosaveTimer=null;
 /** @returns {RouteData} Serializable route (never photos/music files). */
 function serializeRoute(){
@@ -2409,7 +2378,7 @@ function applyRouteData(data){
   /* Strict schema validation: share links / route files / library imports
      are untrusted input. Caps + whitelists everywhere, no exceptions. */
   if(!data||typeof data!=="object"||!Array.isArray(data.stops)) throw new Error("bad route data");
-  if(data.stops.length>MAX_STOPS) throw new Error("too many stops");
+  if(data.stops.length>200) throw new Error("too many stops");
   state.tripId=isUuid(data.tripId)?data.tripId:(isUuid(data.id)?data.id:newUuid());
   state.year=cleanText(data.year,4).replace(/[^0-9]/g,"")||"2026";
   state.title=cleanText(data.title,40)||"WANDERLOOP";
@@ -2510,7 +2479,7 @@ function decodeShareData(code){
   if(typeof code!=="string"||code.length>20000||!/^[A-Za-z0-9_-]+$/.test(code))
     throw new Error("bad share link");
   var compact=JSON.parse(new TextDecoder().decode(base64UrlToBytes(code)));
-  if(!compact||typeof compact!=="object"||!Array.isArray(compact.s)||compact.s.length>MAX_STOPS)
+  if(!compact||typeof compact!=="object"||!Array.isArray(compact.s)||compact.s.length>200)
     throw new Error("bad share link");
   return { tripId:compactToUuid(compact.tid),
     year:compact.y,title:compact.t,name:compact.n,theme:compact.th,aspect:compact.a,exportFormat:compact.f,
@@ -2762,7 +2731,7 @@ function modeInSegment(seg){
   if(/\b(train|rail|amtrak|eurostar|shinkansen)\b/.test(seg)) return "train";
   if(/\b(ferry|boat|sail)\b/.test(seg)) return "ferry";
   if(/\b(bus|coach|flixbus)\b/.test(seg)) return "bus";
-  if(/\b(car|drive|driving|drove|rental car|taxi|uber|lyft)\b/.test(seg)) return "car";
+  if(/\b(car|drive|driving|road trip|rental car)\b/.test(seg)) return "car";
   return "plane";
 }
 /** @param {string} text @returns {Array<Object>} Stops found in confirmation text. */
@@ -2988,7 +2957,10 @@ function beatShiftFor(index,dwellStart){
     if(music.onsets[mid]<target) lo=mid+1; else hi=mid-1;
   }
   var shift=(best-target)*speed;
-  return Math.abs(shift)>0.45?0:clamp(shift,-0.4,0.4);
+  /* Cap the nudge by the pace factor too, so on a long route a beat
+     can't push a pop a whole (shortened) dwell late. */
+  var maxShift=0.4*((typeof timeline!=="undefined"&&timeline.paceScale)||1);
+  return Math.abs(shift)>maxShift*1.125?0:clamp(shift,-maxShift,maxShift);
 }
 function loadMusicFile(file){
   var verr=validateFile(file,"audio");
