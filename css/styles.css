@@ -1,4 +1,5 @@
-* { box-sizing: border-box; }
+
+  * { box-sizing: border-box; }
   :root{
     --blue:#D9EEFB; --blue-deep:#B7DDF6; --navy:#13294B; --navy-soft:#3D5A80;
     --peach:#FFD1DC; --peach-deep:#FF9EBB; --card:#FFFFFF; --line:#C9E2F4;
@@ -390,3 +391,48 @@
     .sync-status .sync-meta{ margin-left:0; flex-basis:100%; }
     .arch-arrow{ display:none; }
   }
+  /* ---- Ko-fi support (footer + post-export) ---- */
+  .kofi-btn,#downloadSlot a.kofi-btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    background:var(--peach); color:var(--navy); border:1.5px solid var(--peach-deep);
+    font-weight:800; font-size:13.5px; border-radius:999px; padding:11px 20px;
+    text-decoration:none; min-height:44px; white-space:nowrap;
+    box-shadow:0 4px 14px rgba(255,158,187,.45);
+    transition:transform .12s ease,background .12s ease;
+  }
+  .kofi-btn:hover,#downloadSlot a.kofi-btn:hover{
+    background:color-mix(in srgb,var(--peach) 60%,var(--peach-deep)); color:var(--navy);
+  }
+  .kofi-btn:active{ transform:scale(.97); }
+  .kofi-btn svg{ width:19px; height:19px; flex:0 0 19px; }
+  .kofi-footer{ margin:0 0 14px; }
+  .kofi-footer p{ margin:0 0 9px; font-size:13px; font-weight:700; color:var(--navy-soft); }
+  .kofi-card{
+    display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+    background:linear-gradient(135deg,var(--tint) 0%,#FFF0F5 100%);
+    border:1.5px solid var(--peach-deep); border-radius:16px;
+    padding:13px 15px; margin-top:10px; text-align:left;
+  }
+  .kofi-card-text{ flex:1; min-width:170px; }
+  .kofi-card-text b{ display:block; font-size:14px; font-weight:900; color:var(--navy); }
+  .kofi-card-text span{ display:block; font-size:12px; font-weight:600; color:var(--muted); line-height:1.5; margin-top:2px; }
+  @media (prefers-reduced-motion: reduce){ .kofi-btn{ transition:none; } }
+
+
+",
+    "  *{box-sizing:border-box}",
+    '  body{margin:0;min-height:100svh;display:flex;align-items:center;justify-content:center;text-align:center;',
+    '    font-family:"Montserrat",system-ui,-apple-system,sans-serif;color:#13294B;padding:24px 16px;',
+    "    background:linear-gradient(180deg,#EAF6FE 0%,#D9EEFB 55%,#EFF8FE 100%)}",
+    "  .pill{display:inline-block;background:#13294B;color:#fff;font-weight:800;letter-spacing:.14em;",
+    "    font-size:11px;padding:7px 14px;border-radius:999px;text-transform:uppercase}",
+    "  .pill b{color:#FFD1DC}",
+    "  h1{font-size:clamp(56px,14vw,96px);font-weight:900;line-height:1;margin:18px 0 6px}",
+    "  h1 .accent{background:linear-gradient(transparent 56%,#FFD1DC 56%,#FFD1DC 94%,transparent 94%);padding:0 .1em;border-radius:.12em}",
+    "  p{margin:0 auto 22px;max-width:440px;color:#3D5A80;font-size:15px;line-height:1.6;font-weight:500}",
+    "  a.btn{display:inline-block;background:#FFD1DC;color:#13294B;border:1.5px solid #FF9EBB;border-radius:999px;",
+    "    font-weight:800;font-size:14px;padding:13px 24px;text-decoration:none}",
+    "  a.btn:hover{background:#FFC9D6}",
+    "  .foot{margin-top:26px;font-size:12px;font-weight:600;color:#4E6C8C}",
+    "  .foot a{color:#3D5A80;font-weight:800}",
+    "
