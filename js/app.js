@@ -304,7 +304,22 @@ var CITIES = [
 ["Tbilisi","Georgia","🇬🇪",41.72,44.78],["Yerevan","Armenia","🇦🇲",40.19,44.51],
 ["Baku","Azerbaijan","🇦🇿",40.41,49.87],["Perth","Australia","🇦🇺",-31.95,115.86],
 ["Brisbane","Australia","🇦🇺",-27.47,153.03],["Cairns","Australia","🇦🇺",-16.92,145.77],
-["Wellington","New Zealand","🇳🇿",-41.29,174.78],["Tahiti","French Polynesia","🇵🇫",-17.65,-149.43]
+["Wellington","New Zealand","🇳🇿",-41.29,174.78],["Tahiti","French Polynesia","🇵🇫",-17.65,-149.43],
+/* Day-trip places (the stops between the big cities) */
+["Versailles","France","🇫🇷",48.80,2.13],["Rouen","France","🇫🇷",49.44,1.10],
+["Giverny","France","🇫🇷",49.08,1.53],["Colmar","France","🇫🇷",48.08,7.36],
+["Riquewihr","France","🇫🇷",48.17,7.30],["Vaxholm","Sweden","🇸🇪",59.40,18.35],
+["Pärnu","Estonia","🇪🇪",58.39,24.50],["Suwon","South Korea","🇰🇷",37.26,127.03],
+["Pattaya","Thailand","🇹🇭",12.92,100.88],["Rayong","Thailand","🇹🇭",12.68,101.28],
+["Kamakura","Japan","🇯🇵",35.32,139.55],["Enoshima","Japan","🇯🇵",35.30,139.48],
+["Nikko","Japan","🇯🇵",36.72,139.70],["Kawagoe","Japan","🇯🇵",35.93,139.49],
+["Yokohama","Japan","🇯🇵",35.44,139.64],["New Canaan","United States","🇺🇸",41.15,-73.49],
+["Sleepy Hollow","United States","🇺🇸",41.08,-73.86],["Governors Island","United States","🇺🇸",40.69,-74.02],
+["San Antonio","United States","🇺🇸",29.42,-98.49],["Giant's Causeway","United Kingdom","🇬🇧",55.24,-6.51],
+["Cliffs of Moher","Ireland","🇮🇪",52.97,-9.43],["Galway","Ireland","🇮🇪",53.27,-9.06],
+["Howth","Ireland","🇮🇪",53.39,-6.07],["Zaandam","Netherlands","🇳🇱",52.44,4.83],
+["Mechelen","Belgium","🇧🇪",51.03,4.48],["Ghent","Belgium","🇧🇪",51.05,3.72],
+["Leuven","Belgium","🇧🇪",50.88,4.70]
 ];
 var CITY_MAP = {};
 CITIES.forEach(function(c){ CITY_MAP[c[0].toLowerCase()] = c; });
@@ -332,10 +347,10 @@ AYT:"Antalya",DBV:"Dubrovnik",SPU:"Split",LJU:"Ljubljana",MLA:"Valletta",ZRH:"Zu
 FEZ:"Fes",CMN:"Casablanca",TNG:"Tangier",TUN:"Tunis",CAI:"Cairo",CPT:"Cape Town",JNB:"Johannesburg",
 NBO:"Nairobi",ZNZ:"Zanzibar",ACC:"Accra",LOS:"Lagos",DXB:"Dubai",DOH:"Doha",MCT:"Muscat",TLV:"Tel Aviv",
 DEL:"Delhi",BOM:"Mumbai",JAI:"Jaipur",GOI:"Goa",CMB:"Colombo",MLE:"Malé",DAC:"Dhaka",KTM:"Kathmandu",
-BKK:"Bangkok",CNX:"Chiang Mai",HKT:"Phuket",KUL:"Kuala Lumpur",SIN:"Singapore",DPS:"Bali",CGK:"Jakarta",
+BKK:"Bangkok",DMK:"Bangkok",CNX:"Chiang Mai",HKT:"Phuket",KUL:"Kuala Lumpur",SIN:"Singapore",DPS:"Bali",CGK:"Jakarta",
 HAN:"Hanoi",SGN:"Ho Chi Minh City",DAD:"Da Nang",RGN:"Yangon",REP:"Siem Reap",HKG:"Hong Kong",
 TPE:"Taipei",PVG:"Shanghai",PEK:"Beijing",PKX:"Beijing",CTU:"Chengdu",XIY:"Xi'an",CAN:"Guangzhou",
-SZX:"Shenzhen",MFM:"Macau",ICN:"Seoul",GMP:"Seoul",PUS:"Busan",CJU:"Jeju",NRT:"Tokyo",HND:"Tokyo",
+SZX:"Shenzhen",MFM:"Macau",ICN:"Seoul",GMP:"Seoul",PUS:"Busan",CJU:"Jeju",TYO:"Tokyo",NRT:"Tokyo",HND:"Tokyo",
 KIX:"Osaka",CTS:"Sapporo",FUK:"Fukuoka",UBN:"Ulaanbaatar",ALA:"Almaty",TBS:"Tbilisi",EVN:"Yerevan",
 GYD:"Baku",SYD:"Sydney",MEL:"Melbourne",PER:"Perth",BNE:"Brisbane",CNS:"Cairns",AKL:"Auckland",
 WLG:"Wellington",ZQN:"Queenstown",NAN:"Fiji",PPT:"Tahiti"
@@ -358,6 +373,20 @@ function findCity(query){
   for(i=0;i<CITIES.length;i++) if(norm(CITIES[i][0])===nq) return CITIES[i];
   var hits=CITIES.filter(function(c){ return norm(c[0]).indexOf(nq)===0; });
   return hits.length===1 ? hits[0] : null;
+}
+/* Airport identity: a stop entered by airport code (JFK, DMK, NRT…)
+   keeps that code on the stop even though it displays as its city
+   ("Bangkok", never "Don Mueang"), so the places count treats each
+   airport as its own place instead of collapsing JFK/LGA/EWR into
+   one New York. Metropolitan codes (NYC, TYO) name the city itself,
+   so they count as the city, distinct from its airports. */
+var METRO_CODES = { NYC:1, TYO:1 };
+function validAirportCode(code,cityName){
+  var up=String(code||"").trim().toUpperCase();
+  return (/^[A-Z]{3}$/.test(up)&&!METRO_CODES[up]&&CODES[up]===cityName) ? up : "";
+}
+function airportCodeForQuery(query,city){
+  return city ? validAirportCode(query,city[0]) : "";
 }
 /* ============================== STABLE IDS + PLACES ==============================
    Prep for ratings/recs later: every trip and stop gets a UUID that
@@ -465,31 +494,31 @@ var PASTELS = ["#FFD1DC","#CDEFFF","#FFF1C9","#D8F5DF","#E6DEFF","#FFC9D6"];
 
 /* ============================== STATE ============================== */
 var THEMES = {
-  blue:  { label:"Baby blue", bg:"#D9EEFB", deep:"#B7DDF6", ink:"#13294B", soft:"#3D5A80", muted:"#5B7A99",
-           accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#C9E2F4", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE", landStroke:"rgba(90,150,205,0.55)" },
-  peach: { label:"Pastel pink", bg:"#FFE9F0", deep:"#FFC9D6", ink:"#4A2430", soft:"#8A5565", muted:"#A97A88",
-           accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#FFD1DC", bg1:"#FFF3F7", bg2:"#FFF7F9", tint:"#FFE6ED", tint2:"#FFF0F4", landStroke:"rgba(255,158,187,0.65)" },
-  mint:  { label:"Mint", bg:"#D8F3E3", deep:"#A9DFC0", ink:"#123B2A", soft:"#2F6B4F", muted:"#5C8A72",
-           accent:"#5FCF9B", accentDeep:"#1E9E6A", line:"#BFE6D2", bg1:"#EAF9F0", bg2:"#F2FBF5", tint:"#E6F6EC", tint2:"#EFFAF3", landStroke:"rgba(80,170,125,0.55)" },
-  lilac: { label:"Lilac", bg:"#E6DEFF", deep:"#C6B8F5", ink:"#2B1B52", soft:"#57448F", muted:"#7A6CA8",
-           accent:"#B79CFF", accentDeep:"#7C4DDB", line:"#D8CDF7", bg1:"#F2EDFF", bg2:"#F8F5FF", tint:"#EEE8FF", tint2:"#F5F1FF", landStroke:"rgba(140,115,220,0.55)" },
+  blue:  { label:"Baby blue", bg:"#A9D9F7", deep:"#7FC3F2", ink:"#13294B", soft:"#3D5A80", muted:"#5B7A99",
+           accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#C9E2F4", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE", landStroke:"rgba(38,102,170,0.90)" },
+  peach: { label:"Pastel pink", bg:"#FFD3E0", deep:"#FFB3C8", ink:"#4A2430", soft:"#8A5565", muted:"#A97A88",
+           accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#FFD1DC", bg1:"#FFF3F7", bg2:"#FFF7F9", tint:"#FFE6ED", tint2:"#FFF0F4", landStroke:"rgba(214,92,134,0.90)" },
+  mint:  { label:"Mint", bg:"#B4E6C8", deep:"#84D3A6", ink:"#123B2A", soft:"#2F6B4F", muted:"#5C8A72",
+           accent:"#5FCF9B", accentDeep:"#1E9E6A", line:"#BFE6D2", bg1:"#EAF9F0", bg2:"#F2FBF5", tint:"#E6F6EC", tint2:"#EFFAF3", landStroke:"rgba(28,130,84,0.90)" },
+  lilac: { label:"Lilac", bg:"#CDBBF7", deep:"#AB8FEC", ink:"#2B1B52", soft:"#57448F", muted:"#7A6CA8",
+           accent:"#B79CFF", accentDeep:"#7C4DDB", line:"#D8CDF7", bg1:"#F2EDFF", bg2:"#F8F5FF", tint:"#EEE8FF", tint2:"#F5F1FF", landStroke:"rgba(101,70,190,0.90)" },
   /* Colour-blind-safe themes (Okabe-Ito inspired blue/orange family):
      route, pins and text never rely on a red-vs-green distinction. */
-  cbBlueOrange:{ label:"CB · blue-orange", bg:"#EAF2F8", deep:"#B9D2E8", ink:"#0B2C4A", soft:"#24507A", muted:"#4A6B8A",
-           accent:"#F5C97B", accentDeep:"#D55E00", line:"#C3D6E8", bg1:"#F2F7FB", bg2:"#F7FAFC", tint:"#E3EEF7", tint2:"#EEF4FA", landStroke:"rgba(0,114,178,0.55)" },
-  cbTealVermillion:{ label:"CB · teal-vermillion", bg:"#E6F2F0", deep:"#AFD8D2", ink:"#07332E", soft:"#1D5A52", muted:"#4E7A73",
-           accent:"#F2B8A0", accentDeep:"#C33C14", line:"#BFDCD6", bg1:"#EFF7F5", bg2:"#F5FAF9", tint:"#DDEEEA", tint2:"#EAF4F1", landStroke:"rgba(0,128,115,0.55)" },
-  cbPurpleYellow:{ label:"CB · purple-yellow", canvasOnly:true, bg:"#F1EAF7", deep:"#D3BFE8", ink:"#2E1450", soft:"#54387E", muted:"#77639A",
-           accent:"#F7E08B", accentDeep:"#8A6D00", line:"#DCCDEC", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE", landStroke:"rgba(110,70,170,0.5)" },
+  cbBlueOrange:{ label:"CB · blue-orange", bg:"#BCD6EC", deep:"#8FB6D9", ink:"#0B2C4A", soft:"#24507A", muted:"#4A6B8A",
+           accent:"#F5C97B", accentDeep:"#D55E00", line:"#C3D6E8", bg1:"#F2F7FB", bg2:"#F7FAFC", tint:"#E3EEF7", tint2:"#EEF4FA", landStroke:"rgba(0,95,155,0.95)" },
+  cbTealVermillion:{ label:"CB · teal-vermillion", bg:"#AFDAD3", deep:"#7FBDB2", ink:"#07332E", soft:"#1D5A52", muted:"#4E7A73",
+           accent:"#F2B8A0", accentDeep:"#C33C14", line:"#BFDCD6", bg1:"#EFF7F5", bg2:"#F5FAF9", tint:"#DDEEEA", tint2:"#EAF4F1", landStroke:"rgba(0,105,94,0.95)" },
+  cbPurpleYellow:{ label:"CB · purple-yellow", canvasOnly:true, bg:"#D9C6EE", deep:"#B894DE", ink:"#2E1450", soft:"#54387E", muted:"#77639A",
+           accent:"#F7E08B", accentDeep:"#8A6D00", line:"#DCCDEC", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE", landStroke:"rgba(92,54,150,0.95)" },
   /* Map styles: these restyle the film only; the editor keeps the light
      baby-blue chrome so controls stay readable (canvasOnly). */
   dark:  { label:"Dark map", canvasOnly:true, bg:"#10233D", deep:"#1D3A5F", ink:"#F2F7FD", soft:"#B9CFE8", muted:"#8FA9C4",
            accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#2A4A73", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE",
-           landStroke:"rgba(255,158,187,0.55)", landFill:"#1E3A5F", globeEdgeRGB:"185,207,232", routeRGB:"242,247,253",
+           landStroke:"rgba(255,158,187,0.85)", landFill:"#2E5484", globeEdgeRGB:"185,207,232", routeRGB:"242,247,253",
            cardFill:"rgba(16,35,61,0.95)", track:"#2A4A73", pillBg:"#FF9EBB", pillText:"#13294B" },
-  dotted:{ label:"Dotted world", canvasOnly:true, bg:"#F2F8FD", deep:"#D9EEFB", ink:"#13294B", soft:"#3D5A80", muted:"#5B7A99",
+  dotted:{ label:"Dotted world", canvasOnly:true, bg:"#C4E2F6", deep:"#A9D9F7", ink:"#13294B", soft:"#3D5A80", muted:"#5B7A99",
            accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#C9E2F4", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE",
-           landStroke:"rgba(19,41,75,0.22)", landFill:"dotted", globeEdgeRGB:"61,90,128", routeRGB:"19,41,75" }
+           landStroke:"rgba(19,41,75,0.55)", landFill:"dotted", globeEdgeRGB:"61,90,128", routeRGB:"19,41,75" }
 };
 var state = {
   /* speed = preview playback speed; exportSpeed = speed the downloaded
@@ -497,13 +526,13 @@ var state = {
      tripId is the current trip's stable UUID — it travels in autosave,
      saved trips, route files and share links. */
   tripId:newUuid(),
-  year:"2026", title:"WANDERLOOP", name:"", speed:2, exportSpeed:2, loop:false,
+  year:"2026", title:"MY YEAR IN TRAVEL", name:"", speed:2, exportSpeed:2, loop:false,
   stops:[], time:0, playing:true, recording:false,
   theme:"blue", showCard:true, showLabels:true, showDates:false, units:"mi",
   aspect:"9:16", exportFormat:"video",
   mapMode:"flat", font:"montserrat",
-  textColor:"", accentColor:"", bgColor:"", sfxOn:true, sfxVolume:0.5,
-  watermark:false   /* "Made with Wanderloop" footer; OFF by default */
+  textColor:"", accentColor:"", bgColor:"", sfxOn:false, sfxVolume:0.5,
+  watermark:true   /* small "✈ Wanderloop" mark; ON by default, toggleable */
 };
 /* ---- toast (in-page messaging) ---- */
 var toastTimer=null;
@@ -571,13 +600,18 @@ function makePhoto(p){
   return { id:isUuid(p&&p.id)?p.id:newUuid(), dataUrl:p.dataUrl, img:p.img,
            name:p.name||"", fx:p.fx==null?0.5:p.fx, fy:p.fy==null?0.5:p.fy };
 }
-function makeStop(cityArr, date, mode){
+function makeStop(cityArr, date, mode, code){
   return { id:newUuid(),
            placeId:placeIdForStopLike(cityArr[0],cityArr[1],cityArr[3],cityArr[4]),
-           name:cityArr[0], country:cityArr[1], flag:cityArr[2],
+           code:validAirportCode(code,cityArr[0]),
+           name:cityArr[0], displayName:"", country:cityArr[1], flag:cityArr[2],
            lat:cityArr[3], lng:cityArr[4], date:date||"", endDate:"", mode:mode||"plane",
            photo:null, photoImg:null, photoName:"", fx:0.5, fy:0.5, photos:[], photoMeta:[] };
 }
+/* What the film calls a stop: the per-stop display-name override when
+   set (Guadalajara → "Mexico"), otherwise the place's own name. The
+   real name still drives search, place identity and the places count. */
+function stopLabel(s){ return (s&&s.displayName)||(s&&s.name)||""; }
 var DEMO_ROUTE = [
   ["New York","2026-01-03","plane"],["Reykjavík","2026-02-14","plane"],
   ["Paris","2026-03-08","train"],["Amsterdam","2026-03-15","train"],
@@ -599,11 +633,21 @@ function haversineMiles(a,b){
   return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
 }
 function wrapDelta(d){ while(d>180)d-=360; while(d<-180)d+=360; return d; }
+/* Places count: each airport is its own place (JFK, LGA and EWR are
+   three places, and BKK/DMK two, even though they display as New
+   York / Bangkok); city stops count once per city however often you
+   return, and custom places once per name+pin. */
+function placeCountKey(s){
+  if(s.code) return "airport:"+s.code;
+  if(s.placeId) return s.placeId;
+  return "custom:"+String(s.name||"").toLowerCase()+"|"+String(s.country||"").toLowerCase()
+    +"|"+(Math.round(s.lat*100)/100)+"|"+(Math.round(s.lng*100)/100);
+}
 function stats(){
   var miles=0, countries={}, places={};
   state.stops.forEach(function(s){
     if(s.country) countries[s.country]=1;
-    places[s.name.toLowerCase()]=1;
+    places[placeCountKey(s)]=1;
   });
   for(var i=0;i<state.stops.length-1;i++) miles+=haversineMiles(state.stops[i],state.stops[i+1]);
   return { legs:Math.max(0,state.stops.length-1), places:Object.keys(places).length,
@@ -651,12 +695,13 @@ function refreshTimeline(){ timeline = buildTimeline(); if(state.time>timeline.t
 var canvas = document.getElementById("stage");
 var ctx = canvas.getContext("2d");
 var W=540,H=960;
-var NAVY="#13294B", PEACH="#FFD1DC", PEACHD="#FF9EBB", BLUE="#D9EEFB",
-    SOFT="#3D5A80", MUTEDC="#5B7A99", LAND_STROKE="rgba(90,150,205,0.55)",
+var NAVY="#13294B", PEACH="#FFD1DC", PEACHD="#FF9EBB", BLUE="#A9D9F7",
+    SOFT="#3D5A80", MUTEDC="#5B7A99", LAND_STROKE="rgba(38,102,170,0.90)",
     LAND_FILL="#FFFFFF", GLOBE_EDGE_RGB="61,90,128", ROUTE_RGB="19,41,75",
     CARD_FILL="rgba(255,255,255,0.96)", TRACK_COL="#E3F0FA",
     PILL_BG="#13294B", PILL_TEXT="#FFFFFF", dotPattern=null;
 var canvasScale=1; /* >1 only while exporting / saving a poster at higher resolution */
+var exportingFrame=false; /* true while capturing a poster frame (recording covers video/GIF) */
 function setCanvasScale(scale){
   canvasScale=scale;
   canvas.width=Math.round(W*scale); canvas.height=Math.round(H*scale);
@@ -697,9 +742,11 @@ function fontStack(){ return FONT_STACKS[state.font]||FONT_STACKS.montserrat; }
 function canvasFont(weight,size){ return weight+" "+size+"px "+fontStack(); }
 
 function zoomForLeg(a,b){
+  /* Tight framing: the leg fills the frame instead of floating in a
+     wide ocean shot, and dwells sit closer still. */
   var d=Math.hypot(wrapDelta(b.lng-a.lng), b.lat-a.lat);
-  var zMid=clamp(360/(d*2.1+34),0.95,7);
-  var zEnd=clamp(Math.max(zMid*1.45,1.6),1.6,8);
+  var zMid=clamp(360/(d*1.5+22),1.2,9);
+  var zEnd=clamp(Math.max(zMid*1.55,2.1),2.1,10);
   if(zMid>=zEnd) zMid=zEnd*0.72;
   return {end:zEnd, mid:zMid};
 }
@@ -811,7 +858,7 @@ function drawGlobe(cam){
     vis.forEach(function(q,i2){ if(i2===0)ctx.moveTo(q.x,q.y); else ctx.lineTo(q.x,q.y); });
     ctx.closePath();
     ctx.fillStyle=LAND_FILL==="dotted"?"rgba(255,255,255,0.85)":LAND_FILL; ctx.fill();
-    ctx.strokeStyle=LAND_STROKE; ctx.lineWidth=1.4; ctx.stroke();
+    ctx.strokeStyle=LAND_STROKE; ctx.lineWidth=2; ctx.stroke();
   });
   ctx.fillStyle=grad; ctx.fillRect(cx-R,cy-R,R*2,R*2);
   ctx.restore();
@@ -845,8 +892,8 @@ function drawMap(cam){
         if(!dotPattern){
           var pc=document.createElement("canvas"); pc.width=pc.height=13;
           var pg=pc.getContext("2d");
-          pg.fillStyle="rgba(61,90,128,0.75)";
-          pg.beginPath(); pg.arc(6.5,6.5,2.6,0,7); pg.fill();
+          pg.fillStyle="rgba(19,41,75,0.85)";
+          pg.beginPath(); pg.arc(6.5,6.5,3.1,0,7); pg.fill();
           dotPattern=ctx.createPattern(pc,"repeat");
         }
         if(dotPattern&&dotPattern.setTransform&&typeof DOMMatrix!=="undefined"){
@@ -857,7 +904,7 @@ function drawMap(cam){
         ctx.strokeStyle=LAND_STROKE; ctx.lineWidth=1; ctx.stroke();
       } else {
         ctx.fillStyle=LAND_FILL; ctx.fill();
-        ctx.strokeStyle=LAND_STROKE; ctx.lineWidth=1.6; ctx.stroke();
+        ctx.strokeStyle=LAND_STROKE; ctx.lineWidth=2.4; ctx.stroke();
       }
     });
   });
@@ -892,21 +939,16 @@ function traceArc(a,b,cam,upto){
 }
 function drawRoute(seg,p,cam){
   var stops=state.stops;
-  for(var i=0;i<stops.length-1;i++){
-    var done = (seg.type==="outro") || (seg.type==="dwell"&&seg.index>i) || (seg.type==="fly"&&seg.index>i);
-    var current = seg.type==="fly"&&seg.index===i;
-    if(done){
-      ctx.beginPath(); traceArc(stops[i],stops[i+1],cam,1);
-      ctx.strokeStyle="rgba("+ROUTE_RGB+",0.30)"; ctx.lineWidth=2.4; ctx.setLineDash([1,7]); ctx.lineCap="round"; ctx.stroke(); ctx.setLineDash([]);
-    } else if(current){
-      /* Single clean line only: no dotted underlay, white halo, or glow
-         shadow — those stacked strokes read as a double line. */
-      ctx.beginPath(); traceArc(stops[i],stops[i+1],cam,p);
-      ctx.strokeStyle=PEACHD; ctx.lineWidth=3.8; ctx.lineCap="round"; ctx.stroke();
-      var head=arcHeadAt(stops[i],stops[i+1],cam,p);
-      var vFade=easeInOut(clamp(p*seg.dur/0.18,0,1))*easeInOut(clamp((1-p)*seg.dur/0.22,0,1));
-      if(head.visible!==false) drawVehicle(head, stops[i].mode, vFade);
-    }
+  /* Single clean route: only the leg being travelled is drawn, as one
+     thick navy arc. No dotted history of finished legs, no underlay,
+     halo or glow — the map stays uncluttered however long the year. */
+  if(seg.type==="fly"&&stops[seg.index+1]){
+    var i=seg.index;
+    ctx.beginPath(); traceArc(stops[i],stops[i+1],cam,p);
+    ctx.strokeStyle=NAVY; ctx.lineWidth=5.5; ctx.lineCap="round"; ctx.lineJoin="round"; ctx.stroke();
+    var head=arcHeadAt(stops[i],stops[i+1],cam,p);
+    var vFade=easeInOut(clamp(p*seg.dur/0.14,0,1))*easeInOut(clamp((1-p)*seg.dur/0.08,0,1));
+    if(head.visible!==false) drawVehicle(head, stops[i].mode, vFade);
   }
   var emphasis=stops.map(function(_,i){
     if(seg.type==="dwell") return seg.index===i?1:0;
@@ -919,37 +961,29 @@ function drawRoute(seg,p,cam){
     if(seg.type==="outro") return i===stops.length-1?1-easeInOut(p):0;
     return 0;
   });
-  var labelRects=[];
-  var ordered=stops.map(function(s,i){ return i; })
-    .sort(function(a,b){ return emphasis[b]-emphasis[a]; });
   var pinPts={};
   stops.forEach(function(s,i){
     var pt=project(s.lat,s.lng,cam); pinPts[i]=pt;
+    /* Only the current leg's pins: past/future stops stay off the map. */
+    if(emphasis[i]<0.02) return;
     if(!pt.visible||pt.x<-80||pt.x>W+80||pt.y<-60||pt.y>H+60) return;
-    ctx.beginPath(); ctx.arc(pt.x,pt.y,4+2*emphasis[i],0,7);
+    ctx.beginPath(); ctx.arc(pt.x,pt.y,6+3*emphasis[i],0,7);
     ctx.fillStyle=mixHex("#FFFFFF",PEACHD.charAt(0)==="#"?PEACHD:"#FF9EBB",emphasis[i]); ctx.fill();
-    ctx.lineWidth=2.4; ctx.strokeStyle=NAVY; ctx.stroke();
+    ctx.lineWidth=3; ctx.strokeStyle=NAVY; ctx.stroke();
   });
-  if(state.showLabels) ordered.forEach(function(i){
-    var s=stops[i], pt=pinPts[i];
+  /* One label at a time — the current stop (mid-flight it hands over
+     from origin to destination). Non-current labels never show. */
+  if(state.showLabels) stops.forEach(function(s,i){
+    if(emphasis[i]<0.5) return;
+    var pt=pinPts[i];
     if(!pt.visible||pt.x<-80||pt.x>W+80||pt.y<-60||pt.y>H+60) return;
-    var zoomFade=state.mapMode==="globe"?1:easeInOut(clamp((cam.zoom-1.15)/0.45,0,1));
-    var alpha=Math.max(emphasis[i],zoomFade);
-    if(alpha<0.03) return;
-    var size=13+4*emphasis[i];
+    var label=stopLabel(s), size=17+4*emphasis[i];
+    ctx.save(); ctx.globalAlpha=clamp(emphasis[i]*1.6,0,1);
     ctx.font=canvasFont(800,size);
-    var w=ctx.measureText(s.name).width;
-    var rect={x:pt.x-w/2-4,y:pt.y-14-size,w:w+8,h:size+8};
-    var clash=labelRects.some(function(r){
-      return rect.x<r.x+r.w&&rect.x+rect.w>r.x&&rect.y<r.y+r.h&&rect.y+rect.h>r.y;
-    });
-    if(clash&&emphasis[i]<0.5) return;
-    labelRects.push(rect);
-    ctx.save(); ctx.globalAlpha=alpha;
     ctx.textAlign="center";
-    ctx.lineWidth=4; ctx.strokeStyle=hexA(BLUE.charAt(0)==="#"?BLUE:"#D9EEFB",0.9);
-    ctx.strokeText(s.name,pt.x,pt.y-14);
-    ctx.fillStyle=NAVY; ctx.fillText(s.name,pt.x,pt.y-14);
+    ctx.lineWidth=5; ctx.strokeStyle=hexA(BLUE.charAt(0)==="#"?BLUE:"#A9D9F7",0.92);
+    ctx.strokeText(label,pt.x,pt.y-18);
+    ctx.fillStyle=NAVY; ctx.fillText(label,pt.x,pt.y-18);
     ctx.restore();
   });
 }
@@ -960,22 +994,22 @@ function drawVehicle(head,mode,alpha){
   ctx.save();
   ctx.globalAlpha=alpha;
   /* shadow */
-  ctx.beginPath(); ctx.ellipse(head.x,head.y+16,13,4.5,0,0,7);
+  ctx.beginPath(); ctx.ellipse(head.x,head.y+22,18,6,0,0,7);
   ctx.fillStyle="rgba(19,41,75,0.18)"; ctx.fill();
   if(mode==="plane"){
-    ctx.translate(head.x,head.y); ctx.rotate(ang+Math.PI/2); ctx.scale(1.15,1.15);
+    ctx.translate(head.x,head.y); ctx.rotate(ang+Math.PI/2); ctx.scale(1.6,1.6);
     ctx.beginPath();
     ctx.moveTo(0,-17); ctx.quadraticCurveTo(3.5,-8,3.5,1); ctx.lineTo(15,9); ctx.lineTo(15,13);
     ctx.lineTo(3.5,9.5); ctx.lineTo(3.5,14); ctx.lineTo(7,17.5); ctx.lineTo(7,20); ctx.lineTo(0,18);
     ctx.lineTo(-7,20); ctx.lineTo(-7,17.5); ctx.lineTo(-3.5,14); ctx.lineTo(-3.5,9.5);
     ctx.lineTo(-15,13); ctx.lineTo(-15,9); ctx.lineTo(-3.5,1); ctx.quadraticCurveTo(-3.5,-8,0,-17);
     ctx.closePath();
-    ctx.fillStyle="#fff"; ctx.fill(); ctx.lineWidth=1.8; ctx.strokeStyle="#13294B"; ctx.stroke();
+    ctx.fillStyle="#fff"; ctx.fill(); ctx.lineWidth=1.6; ctx.strokeStyle="#13294B"; ctx.stroke();
     ctx.beginPath(); ctx.arc(0,-9,2.6,0,7); ctx.fillStyle=PEACHD; ctx.fill();
   } else {
-    ctx.beginPath(); ctx.arc(head.x,head.y,17,0,7);
-    ctx.fillStyle="#fff"; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle="#13294B"; ctx.stroke();
-    ctx.font="19px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.beginPath(); ctx.arc(head.x,head.y,24,0,7);
+    ctx.fillStyle="#fff"; ctx.fill(); ctx.lineWidth=2.6; ctx.strokeStyle="#13294B"; ctx.stroke();
+    ctx.font="27px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
     ctx.fillText(MODES[mode]||"✈️",head.x,head.y+1); ctx.textBaseline="alphabetic";
   }
   ctx.restore();
@@ -986,11 +1020,15 @@ function roundRect(x,y,w,h,r){
   ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
 }
 /* Photo-card timing, in timeline seconds (so preview at any speed and
-   the real-time export all sample the exact same motion): the card
-   starts growing out of its pin just before the camera lands, peaks
-   at ~1.04 scale a beat after touchdown, holds dead still, then
-   shrinks and fades back toward the pin across the next departure. */
-var POP_IN=0.85, POP_IN_LEAD=0.3, POP_OUT=0.55, POP_OUT_LEAD=0.12;
+   the real-time export all sample the exact same motion): the pop is
+   arrival-timed — it starts growing out of its pin exactly when the
+   leg lands (dwell start), never before, peaks at ~1.04 scale a beat
+   after touchdown, holds dead still, then shrinks and fades back
+   toward the pin across the next departure. */
+var POP_IN=0.85, POP_OUT=0.55, POP_OUT_LEAD=0.12;
+/* TikTok/Reels safe zone: on 9:16 the bottom ~17% sits under the
+   caption/progress UI, so the bottom card (and polaroid) end above it. */
+function bottomSafePx(){ return state.aspect==="9:16"?Math.round(H*0.17):26; }
 function polaroidState(stop,index,t){
   var d=timeline.dwells&&timeline.dwells[index];
   if(!d) return null;
@@ -1000,8 +1038,9 @@ function polaroidState(stop,index,t){
   var pace=timeline.paceScale||1;
   var popIn=POP_IN*pace, popOut=POP_OUT*pace;
   var sign=stopHash(stop)%2?-1:1, finalRot=sign*0.045;
-  var inStart=d.start-(index===0?0.12:POP_IN_LEAD)*pace;
-  if(typeof beatShiftFor==="function") inStart+=beatShiftFor(index,d.start);
+  var inStart=d.start;
+  /* Beat sync may nudge a pop onto a later beat, never before arrival. */
+  if(typeof beatShiftFor==="function") inStart+=Math.max(0,beatShiftFor(index,d.start));
   var outStart=d.end-POP_OUT_LEAD*pace, outEnd=outStart+popOut;
   if(t<inStart||t>=outEnd) return null;
   if(t<outStart){
@@ -1022,8 +1061,18 @@ function drawPolaroid(stop,cam,anim){
   var pt=project(stop.lat,stop.lng,cam);
   if(!pt.visible) return;
   var photos=stopPhotos(stop);
-  var pw=photos.length>1?236:196, ph=238;
-  var targetX=clamp(pt.x,W*0.24,W*0.76), targetY=clamp(pt.y-190,150,H-330);
+  /* Never export placeholders: a stop with no photo pops no card at
+     all in the video/GIF/poster — the pastel "add your photo" card is
+     a preview-only prompt. */
+  if(!photos.length&&(state.recording||exportingFrame)) return;
+  /* Big portrait polaroid: ~58% of frame width, 3:4 photo area,
+     capped so it always clears the bottom card + TikTok safe zone. */
+  var captionH=58, pad=12;
+  var cardTop=H-bottomSafePx()-124;
+  var pw=Math.min(W*0.58,((cardTop-118)-captionH-pad*2)*0.75+pad*2);
+  var iw=pw-pad*2, ih=iw*4/3, ph=ih+pad*2+captionH;
+  var targetX=clamp(pt.x,pw/2+14,W-pw/2-14);
+  var targetY=clamp(pt.y-30,ph/2+104,Math.max(ph/2+104,cardTop-14-ph/2));
   /* Grow out of the pin: rotate/scale about the pin point, with the
      card offset pre-rotated so the settled card lands exactly on its
      target spot (no positional jump when the spring finishes). */
@@ -1036,7 +1085,7 @@ function drawPolaroid(stop,cam,anim){
   ctx.shadowColor="rgba(19,41,75,0.30)"; ctx.shadowBlur=22; ctx.shadowOffsetY=10;
   ctx.fillStyle="#fff"; roundRect(-pw/2,-ph/2,pw,ph,10); ctx.fill();
   ctx.shadowBlur=0; ctx.shadowOffsetY=0;
-  var ix=-pw/2+11, iy=-ph/2+11, iw=pw-22, ih=ph-62;
+  var ix=-pw/2+pad, iy=-ph/2+pad;
   ctx.save(); roundRect(ix,iy,iw,ih,6); ctx.clip();
   if(photos.length){
     /* collage: 1 full · 2 side-by-side · 3 big-left + two stacked */
@@ -1054,15 +1103,18 @@ function drawPolaroid(stop,cam,anim){
     });
   } else {
     ctx.fillStyle=PASTELS[stopHash(stop)%PASTELS.length]; ctx.fillRect(ix,iy,iw,ih);
-    ctx.font="900 74px Montserrat, sans-serif"; ctx.textAlign="center";
+    ctx.font="900 96px Montserrat, sans-serif"; ctx.textAlign="center";
     ctx.fillStyle="rgba(19,41,75,0.75)";
-    ctx.fillText(stop.name.charAt(0).toUpperCase(),0,iy+ih/2+8);
-    ctx.font="700 13px Montserrat, sans-serif"; ctx.fillStyle="rgba(19,41,75,0.55)";
-    ctx.fillText("add your photo ✦",0,iy+ih/2+38);
+    ctx.fillText(stopLabel(stop).charAt(0).toUpperCase(),0,iy+ih/2+10);
+    ctx.font="700 15px Montserrat, sans-serif"; ctx.fillStyle="rgba(19,41,75,0.55)";
+    ctx.fillText("add your photo ✦",0,iy+ih/2+46);
   }
   ctx.restore();
-  ctx.font="700 27px Caveat, cursive"; ctx.textAlign="center"; ctx.fillStyle="#13294B";
-  ctx.fillText(stop.name+" "+(stop.flag||""),0,ph/2-16);
+  var caption=(stop.flag?stop.flag+" ":"")+stopLabel(stop), capSize=36;
+  ctx.font="700 "+capSize+"px Caveat, cursive";
+  while(ctx.measureText(caption).width>pw-28&&capSize>18){ capSize-=2; ctx.font="700 "+capSize+"px Caveat, cursive"; }
+  ctx.textAlign="center"; ctx.fillStyle="#13294B";
+  ctx.fillText(caption,0,ph/2-18);
   ctx.restore();
   /* connector dot, fading with the card */
   ctx.save();
@@ -1079,37 +1131,47 @@ function fmtDate(iso){
 }
 function drawChrome(seg,p){
   var stops=state.stops, st=stats();
-  /* title pill */
+  /* title pill — below TikTok's top UI on 9:16 */
+  var topY=state.aspect==="9:16"?Math.round(H*0.055):22;
   var label=(state.year+" "+state.title).trim().toUpperCase();
   ctx.font=canvasFont(800,14);
   var tw=ctx.measureText(label).width;
-  ctx.fillStyle=PILL_BG; roundRect(20,22,tw+34,36,18); ctx.fill();
-  ctx.beginPath(); ctx.arc(38,40,4.5,0,7); ctx.fillStyle=PEACH; ctx.fill();
-  ctx.fillStyle=PILL_TEXT; ctx.textAlign="left"; ctx.fillText(label,50,45);
+  ctx.fillStyle=PILL_BG; roundRect(18,topY,tw+34,36,18); ctx.fill();
+  ctx.beginPath(); ctx.arc(36,topY+18,4.5,0,7); ctx.fillStyle=PEACH; ctx.fill();
+  ctx.fillStyle=PILL_TEXT; ctx.textAlign="left"; ctx.fillText(label,48,topY+23);
   if(seg.type==="intro"||seg.type==="outro"||!stops.length||!state.showCard) return;
-  /* bottom card */
+  /* Bottom card: bigger type, transport + miles + leg x/total, ending
+     above the TikTok caption zone and clear of the right icon rail. */
   var a,b,legIdx,mi;
   if(seg.type==="fly"){ a=stops[seg.index]; b=stops[seg.index+1]; legIdx=seg.index+1; mi=seg.miles; }
-  else { a=stops[seg.index]; b=stops[seg.index+1]||a; legIdx=Math.min(seg.index+1,st.legs||1); mi=b!==a?haversineMiles(a,b):0; }
-  var cardY=H-118;
-  ctx.shadowColor="rgba(19,41,75,0.20)"; ctx.shadowBlur=18; ctx.shadowOffsetY=6;
-  ctx.fillStyle=CARD_FILL; roundRect(20,cardY,W-40,92,20); ctx.fill();
+  else if(seg.index>0){ /* dwell: the leg you just arrived on, matching the pop */
+    a=stops[seg.index-1]; b=stops[seg.index]; legIdx=seg.index; mi=haversineMiles(a,b);
+  } else { a=stops[0]; b=stops[1]||a; legIdx=1; mi=b!==a?haversineMiles(a,b):0; }
+  var cardH=124, cardX=18, cardW=state.aspect==="9:16"?W-104:W-36;
+  var cardY=H-bottomSafePx()-cardH;
+  ctx.shadowColor="rgba(19,41,75,0.22)"; ctx.shadowBlur=20; ctx.shadowOffsetY=7;
+  ctx.fillStyle=CARD_FILL; roundRect(cardX,cardY,cardW,cardH,22); ctx.fill();
   ctx.shadowBlur=0; ctx.shadowOffsetY=0;
   ctx.textAlign="left"; ctx.fillStyle=NAVY;
-  ctx.font=canvasFont(900,21);
-  var route = seg.type==="dwell" && !stops[seg.index+1] ? a.name+" "+(a.flag||"") : a.name+"  →  "+b.name;
-  ctx.fillText(route,38,cardY+36);
-  ctx.font="600 13.5px Montserrat, sans-serif"; ctx.fillStyle=MUTEDC;
+  var route = a===b
+    ? stopLabel(a)+(a.flag?" "+a.flag:"")
+    : stopLabel(a)+"  →  "+stopLabel(b)+(b.flag?" "+b.flag:"");
+  var routeSize=26; ctx.font=canvasFont(900,routeSize);
+  while(ctx.measureText(route).width>cardW-40&&routeSize>15){ routeSize-=1.5; ctx.font=canvasFont(900,routeSize); }
+  ctx.fillText(route,cardX+20,cardY+42);
+  ctx.font="700 16.5px Montserrat, sans-serif"; ctx.fillStyle=MUTEDC;
   var bits=[];
-  if(state.showDates){ var dt=fmtDate(seg.type==="fly"?b.date:a.date); if(dt)bits.push(dt); }
-  if(b.flag&&seg.type==="fly")bits.push(b.flag);
-  if(mi)bits.push(fmtDist(mi));
-  bits.push("Leg "+legIdx+" of "+Math.max(st.legs,1));
-  ctx.fillText(bits.join("   ·   "),38,cardY+60);
+  if(b!==a) bits.push(MODES[a.mode]+" "+MODE_LABEL[a.mode]);
+  if(mi) bits.push(fmtDist(mi));
+  if(state.showDates){ var dt=fmtDate(b.date); if(dt)bits.push(dt); }
+  bits.push("Leg "+legIdx+"/"+Math.max(st.legs,1));
+  var bitsText=bits.join("   ·   "), bitsSize=16.5;
+  while(ctx.measureText(bitsText).width>cardW-40&&bitsSize>11){ bitsSize-=1; ctx.font="700 "+bitsSize+"px Montserrat, sans-serif"; }
+  ctx.fillText(bitsText,cardX+20,cardY+76);
   /* progress */
-  ctx.fillStyle=TRACK_COL; roundRect(38,cardY+72,W-116,6,3); ctx.fill();
+  ctx.fillStyle=TRACK_COL; roundRect(cardX+20,cardY+94,cardW-40,8,4); ctx.fill();
   var prog=clamp(state.time/timeline.total,0,1);
-  ctx.fillStyle=PEACHD; roundRect(38,cardY+72,(W-116)*prog,6,3); ctx.fill();
+  ctx.fillStyle=PEACHD; roundRect(cardX+20,cardY+94,(cardW-40)*prog,8,4); ctx.fill();
 }
 function drawTitleCard(seg,p){
   var st=stats(), isIntro=seg.type==="intro";
@@ -1119,14 +1181,14 @@ function drawTitleCard(seg,p){
   ctx.textAlign="center";
   var cy=H*0.40;
   ctx.font="800 17px Montserrat, sans-serif";
-  var eyebrow=isIntro?"✈  MY YEAR IN FLIGHTS  ✈":"✈  THAT'S A WRAP  ✈";
+  var eyebrow=isIntro?"✈  WANDERLOOP  ✈":"✈  THAT'S A WRAP  ✈";
   var ew=ctx.measureText(eyebrow).width;
   ctx.fillStyle=PEACH; roundRect(W/2-ew/2-16,cy-122,ew+32,36,18); ctx.fill();
   ctx.fillStyle="#13294B"; ctx.fillText(eyebrow,W/2,cy-98);
   ctx.fillStyle=NAVY; ctx.font=canvasFont(900,92);
   ctx.fillText(state.year||"2026",W/2,cy-8);
   ctx.font=canvasFont(900,40);
-  var title=(state.title||"WANDERLOOP").toUpperCase();
+  var title=(state.title||"MY YEAR IN TRAVEL").toUpperCase();
   var titleSize=40; while(ctx.measureText(title).width>W-70 && titleSize>16){ titleSize-=2; ctx.font=canvasFont(900,titleSize); }
   ctx.fillText(title,W/2,cy+44);
   if(state.name){ ctx.font="700 19px Montserrat, sans-serif"; ctx.fillStyle=SOFT; ctx.fillText(state.name,W/2,cy+82); }
@@ -1173,21 +1235,20 @@ function render(){
   drawChrome(seg,p);
   drawWatermark();
 }
-/* Subtle credit footer for video / GIF / poster — only when the toggle is
-   on (default off). Theme-aware: uses the current card/ink colours, so it
-   stays readable on dark and colour-blind themes too. */
+/* Small Wanderloop watermark, top-right clear of the bottom card and
+   TikTok's caption zone — on by default, toggleable in export options.
+   Theme-aware so it stays readable on dark/CB themes too. */
 function drawWatermark(){
   if(!state.watermark) return;
-  var label="Made with Wanderloop";
+  var label="✈ Wanderloop";
   ctx.save();
-  ctx.font="700 12.5px Montserrat, sans-serif";
-  var tw=ctx.measureText(label).width, pad=11, bw=tw+pad*2+14, bh=24;
-  var x=W-bw-14, y=H-bh-10;
-  ctx.globalAlpha=0.92;
-  ctx.fillStyle=CARD_FILL; roundRect(x,y,bw,bh,12); ctx.fill();
-  ctx.beginPath(); ctx.arc(x+pad+3,y+bh/2,3.5,0,7); ctx.fillStyle=PEACHD; ctx.fill();
+  ctx.font="800 12.5px Montserrat, sans-serif";
+  var tw=ctx.measureText(label).width, bw=tw+22, bh=26;
+  var x=W-bw-16, y=state.aspect==="9:16"?Math.round(H*0.055)+5:16;
+  ctx.globalAlpha=0.88;
+  ctx.fillStyle=CARD_FILL; roundRect(x,y,bw,bh,13); ctx.fill();
   ctx.fillStyle=NAVY; ctx.textAlign="left";
-  ctx.fillText(label,x+pad+11,y+bh/2+4.5);
+  ctx.fillText(label,x+11,y+bh/2+4.5);
   ctx.restore();
 }
 
@@ -1288,7 +1349,9 @@ function exportFilename(ext,speed){
   return "wanderloop-"+(handle?handle+"-":"")+(state.year||"2026")+(speed?"-"+speed+"x":"")+"."+ext;
 }
 function exportBitrate(scale){
-  return scale>=4?35000000:scale>=2?16000000:scale>1?11000000:8000000;
+  /* Generous bitrate so the default 1080x1920 export stays crisp on
+     TikTok/Reels re-encode instead of going soft. */
+  return scale>=4?45000000:scale>=2?24000000:scale>1?14000000:10000000;
 }
 function updateExportEstimate(){
   var sel=document.getElementById("exportSpeedSelect");
@@ -1302,7 +1365,7 @@ function updateExportEstimate(){
   el.textContent = state.exportFormat==="gif"
     ? "GIF will run about "+fmtTime(timeline.total/state.exportSpeed)+" at "+state.exportSpeed+"× · 8 fps, max 480px, silent"
     : "Your download will run about "+fmtTime(timeline.total/state.exportSpeed)+" at "+state.exportSpeed+"×"
-      +" · ~"+Math.max(1,Math.round((exportBitrate(chosenScale())+(typeof musicLoaded==="function"&&musicLoaded()?128000:0))
+      +" · ~"+Math.max(1,Math.round((exportBitrate(chosenScale())+(typeof musicLoaded==="function"&&musicLoaded()?192000:0))
         *(timeline.total/state.exportSpeed)/8/1048576))+" MB"
       +(typeof musicLoaded==="function"&&musicLoaded()?" · with your music":"");
 }
@@ -1402,7 +1465,7 @@ function startExport(job,onDone){
   setCanvasScale(job.scale); render();
   recResolution=canvas.width+"x"+canvas.height; recTheme=state.theme;
   var stream;
-  try{ stream=canvas.captureStream(30); }
+  try{ stream=canvas.captureStream(30); } /* 30 fps floor for every export */
   catch(err){
     setCanvasScale(1); render();
     var msg="This browser blocked canvas recording. Export a GIF or poster frame instead, or try the latest Safari/Chrome on desktop for video.";
@@ -1421,7 +1484,7 @@ function startExport(job,onDone){
   }
   var bitrate=exportBitrate(canvasScale);
   try{
-    recorder=new MediaRecorder(stream,{mimeType:recMime,videoBitsPerSecond:bitrate,audioBitsPerSecond:128000});
+    recorder=new MediaRecorder(stream,{mimeType:recMime,videoBitsPerSecond:bitrate,audioBitsPerSecond:192000});
   }catch(err){
     /* Some Safari versions accept isTypeSupported but reject the options. */
     try{ recorder=new MediaRecorder(stream); recMime=recorder.mimeType||recMime; }
@@ -1510,8 +1573,10 @@ function saveRecording(){
 }
 document.getElementById("posterBtn").addEventListener("click",function(){
   if(state.recording){ toast("Wait for the export to finish first"); return; }
+  exportingFrame=true;
   setCanvasScale(chosenScale()); render();
   var posterDone=function(blob){
+    exportingFrame=false;
     setCanvasScale(1); render();
     if(!blob){
       showError("Couldn't make a poster frame in this browser — try a GIF export, or the latest Safari/Chrome.");
@@ -1555,18 +1620,25 @@ function syncStopPhoto(stop){
 
 /* ============================== SOUND EFFECTS (synthesized) ==============================
    Whoosh on departure, pop on photo landing, chime on outro. Pure Web Audio
-   synthesis — no audio files. Routed to speakers AND the export mix bus. */
-var sfxGain=null, sfxNoiseBuf=null;
+   synthesis — no audio files. OFF by default; when on, levels are
+   normalized through a compressor so pops/whooshes sit at one even
+   loudness under music and never clip the export mix. */
+var sfxGain=null, sfxComp=null, sfxNoiseBuf=null;
+function sfxLevel(){ return clamp(state.sfxVolume,0,1)*0.8; }
 function ensureSfx(){
   if(!state.sfxOn) return false;
   if(typeof ensureAudioGraph!=="function"||!ensureAudioGraph()) return false;
   try{
     if(!sfxGain){
       sfxGain=audioCtx.createGain();
-      sfxGain.connect(audioCtx.destination);
-      if(audioDest) sfxGain.connect(audioDest);
+      sfxComp=audioCtx.createDynamicsCompressor();
+      sfxComp.threshold.value=-18; sfxComp.knee.value=18;
+      sfxComp.ratio.value=6; sfxComp.attack.value=0.003; sfxComp.release.value=0.18;
+      sfxGain.connect(sfxComp);
+      sfxComp.connect(audioCtx.destination);
+      if(audioDest) sfxComp.connect(audioDest);
     }
-    sfxGain.gain.value=state.sfxVolume;
+    sfxGain.gain.value=sfxLevel();
     if(audioCtx.state==="suspended") audioCtx.resume();
     return true;
   }catch(e){ return false; }
@@ -1576,7 +1648,7 @@ function syncSfxControls(){
   if(b) b.setAttribute("aria-pressed",!!state.sfxOn);
   var v=document.getElementById("sfxVolume");
   if(v) v.value=Math.round(state.sfxVolume*100);
-  if(sfxGain) sfxGain.gain.value=state.sfxVolume;
+  if(sfxGain) sfxGain.gain.value=sfxLevel();
 }
 function sfxPop(){
   if(!ensureSfx()) return;
@@ -1585,7 +1657,7 @@ function sfxPop(){
   osc.frequency.setValueAtTime(540,t);
   osc.frequency.exponentialRampToValueAtTime(190,t+0.14);
   g.gain.setValueAtTime(0.0001,t);
-  g.gain.exponentialRampToValueAtTime(0.5,t+0.015);
+  g.gain.exponentialRampToValueAtTime(0.34,t+0.015);
   g.gain.exponentialRampToValueAtTime(0.0001,t+0.2);
   osc.connect(g); g.connect(sfxGain); osc.start(t); osc.stop(t+0.22);
 }
@@ -1604,7 +1676,7 @@ function sfxWhoosh(){
   filt.frequency.exponentialRampToValueAtTime(520,t+0.72);
   var g=audioCtx.createGain();
   g.gain.setValueAtTime(0.0001,t);
-  g.gain.exponentialRampToValueAtTime(0.32,t+0.3);
+  g.gain.exponentialRampToValueAtTime(0.20,t+0.3);
   g.gain.exponentialRampToValueAtTime(0.0001,t+0.75);
   src.connect(filt); filt.connect(g); g.connect(sfxGain);
   src.start(t); src.stop(t+0.8);
@@ -1616,7 +1688,7 @@ function sfxChime(){
     var osc=audioCtx.createOscillator(), g=audioCtx.createGain();
     osc.type="sine"; osc.frequency.value=freq;
     g.gain.setValueAtTime(0.0001,t);
-    g.gain.exponentialRampToValueAtTime(0.28,t+0.02);
+    g.gain.exponentialRampToValueAtTime(0.18,t+0.02);
     g.gain.exponentialRampToValueAtTime(0.0001,t+0.5);
     osc.connect(g); g.connect(sfxGain); osc.start(t); osc.stop(t+0.55);
   });
@@ -1728,8 +1800,9 @@ function updateStats(){
    by a fresh return to that base. */
 var pendingDayTripId=null;
 function freshStopLike(s,mode){
-  var copy=makeStop([s.name,s.country,s.flag,s.lat,s.lng],"",mode||"plane");
+  var copy=makeStop([s.name,s.country,s.flag,s.lat,s.lng],"",mode||"plane",s.code);
   copy.placeId=s.placeId;
+  copy.displayName=s.displayName||"";
   return copy;
 }
 function insertAddedStop(stop){
@@ -1754,7 +1827,7 @@ function renderStops(){
   }
   stopList.innerHTML=state.stops.map(function(s,i){
     var next=state.stops[i+1];
-    var leg = next ? '<div class="leg-line">'+MODES[s.mode]+' <b>'+fmtDist(haversineMiles(s,next))+'</b> to '+esc(next.name)+'</div>' : '<div class="leg-line">🏁 Final stop</div>';
+    var leg = next ? '<div class="leg-line">'+MODES[s.mode]+' <b>'+fmtDist(haversineMiles(s,next))+'</b> to '+esc(stopLabel(next))+'</div>' : '<div class="leg-line">🏁 Final stop</div>';
     var modeOpts=Object.keys(MODES).map(function(m){
       return '<option value="'+m+'"'+(s.mode===m?" selected":"")+'>'+MODES[m]+" "+MODE_LABEL[m]+"</option>";
     }).join("");
@@ -1762,7 +1835,7 @@ function renderStops(){
       +'<div class="stop-head">'
       +  '<button class="mini-btn drag-handle" draggable="true" data-drag="'+i+'" aria-label="Drag to reorder '+esc(s.name)+'" title="Drag to reorder">⠿</button>'
       +  '<span class="stop-num">'+(i+1)+'</span>'
-      +  '<div class="stop-title"><b>'+esc(s.name)+' '+esc(s.flag||"")+'</b><span>'+esc(s.country||"")+'</span></div>'
+      +  '<div class="stop-title"><b>'+esc(stopLabel(s))+' '+esc(s.flag||"")+'</b><span>'+esc(s.country||"")+(s.code?" · "+esc(s.code):"")+(s.displayName?" · "+esc(s.name):"")+'</span></div>'
       +  '<button class="mini-btn" data-act="up" aria-label="Move up" '+(i===0?"disabled":"")+'>↑</button>'
       +  '<button class="mini-btn" data-act="down" aria-label="Move down" '+(i===state.stops.length-1?"disabled":"")+'>↓</button>'
       +  '<button class="mini-btn" data-act="dup" aria-label="Duplicate stop" title="Duplicate">⧉</button>'
@@ -1771,6 +1844,7 @@ function renderStops(){
       +'<div class="stop-fields">'
       +  '<label class="field">Date<input type="date" data-field="date" value="'+esc(s.date)+'"></label>'
       +  '<label class="field">Travel to next<select data-field="mode" '+(next?"":"disabled")+'>'+modeOpts+'</select></label>'
+      +  '<label class="field" style="grid-column:1/-1">Display name<input type="text" data-field="displayName" maxlength="40" value="'+esc(s.displayName||"")+'" placeholder="'+esc(s.name)+'" aria-label="Display name for '+esc(s.name)+' (blank uses '+esc(s.name)+')"></label>'
       +'</div>'
       +'<div class="photo-row">'
       +  '<div class="thumb">'+(s.photo?'<img src="'+s.photo+'" alt="Photo for '+esc(s.name)+'" width="52" height="64" style="object-position:'+Math.round((s.fx==null?0.5:s.fx)*100)+'% '+Math.round((s.fy==null?0.5:s.fy)*100)+'%">':"🖼️")+'</div>'
@@ -1910,6 +1984,12 @@ stopList.addEventListener("change",function(e){
   if(!stop) return;
   var field=e.target.dataset.field;
   if(field==="date"){ pushHistory("Change date"); stop.date=e.target.value; }
+  else if(field==="displayName"){
+    pushHistory("Display name");
+    stop.displayName=e.target.value.trim().slice(0,40);
+    renderStops();
+    toast(stop.displayName?("This stop now shows as “"+stop.displayName+"” ✦"):("Back to showing “"+stop.name+"”"));
+  }
   else if(field==="mode"){ pushHistory("Change transport"); stop.mode=e.target.value; renderStops(); }
   else if(field==="photo"&&e.target.files&&e.target.files.length){
     var files=Array.prototype.slice.call(e.target.files);
@@ -1943,9 +2023,9 @@ stopList.addEventListener("change",function(e){
 var cityInput=document.getElementById("cityInput");
 var citySuggest=document.getElementById("citySuggest");
 var suggestItems=[], suggestActive=-1;
-function addCity(c,quiet){
+function addCity(c,quiet,code){
   if(!quiet) pushHistory("Add "+c[0]);
-  var base=insertAddedStop(makeStop(c,"","plane"));
+  var base=insertAddedStop(makeStop(c,"","plane",code));
   trackRouteStarted(); trackEvent("stop_added",{ count:base?2:1 });
   renderStops();
   if(!quiet) toast(base
@@ -1955,7 +2035,7 @@ function addCity(c,quiet){
 function addCityByName(name){
   var c=findCity(name);
   if(!c) return false;
-  addCity(c);
+  addCity(c,false,airportCodeForQuery(name,c));
   return true;
 }
 function normText(t){ return t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
@@ -1994,7 +2074,7 @@ function showSuggest(){
 }
 function pickSuggest(i){
   var it=suggestItems[i]; if(!it) return;
-  addCity(it.c);
+  addCity(it.c,false,airportCodeForQuery(cityInput.value,it.c));
   cityInput.value=""; hideSuggest(); cityInput.focus();
 }
 cityInput.addEventListener("input",showSuggest);
@@ -2029,20 +2109,49 @@ document.getElementById("addBtn").addEventListener("click",function(){
     toast("Hmm, don't know that one — pick from the suggestions or add it by coordinates below");
   }
 });
-/* paste a whole route */
-document.getElementById("pasteBtn").addEventListener("click",function(){
-  var raw=document.getElementById("pasteInput").value;
-  var parts=raw.split(/\s*(?:->|→|=>|>|,|;|\||\n)\s*/).map(function(x){return x.trim();}).filter(Boolean);
-  if(!parts.length){ toast("Paste a route first — e.g. NYC → Paris → Tokyo"); return; }
+/* paste a whole route. A tag on a stop says how you ARRIVED there —
+   "Paris → Versailles (train) → Paris (train)" rides the train both
+   ways — so the tag sets the previous stop's travel-to-next mode.
+   Tags: (plane) (train) (bus) (car) (ferry). A stop may also be an
+   airport code (JFK, DMK) or carry one — "Bangkok (DMK)" — and then
+   counts as that airport, not just its city. */
+/** @param {string} raw @returns {{found:Array<Object>,missing:Array<string>,parts:Array<string>}} */
+function parsePasteRoute(raw){
+  var parts=String(raw||"").split(/\s*(?:->|→|=>|>|,|;|\||\n)\s*/)
+    .map(function(x){ return x.trim(); }).filter(Boolean);
+  var TAG_MODES={ plane:"plane",flight:"plane",train:"train",rail:"train",
+                  bus:"bus",coach:"bus",car:"car",ferry:"ferry",boat:"ferry" };
   var found=[], missing=[];
   parts.forEach(function(part){
-    var c=findCity(part.replace(/\s*\(.*\)\s*$/,""));
-    if(c) found.push(c); else missing.push(part);
+    var mode=null, codeTag="", text=part;
+    text=text.replace(/\(([^)]*)\)/g,function(whole,inner){
+      var word=inner.trim().toLowerCase();
+      if(TAG_MODES[word]){ mode=TAG_MODES[word]; return " "; }
+      var up=inner.trim().toUpperCase();
+      if(/^[A-Z]{3}$/.test(up)&&CODES[up]){ codeTag=up; return " "; }
+      return whole; /* other parentheticals stay for the fallback below */
+    }).replace(/\s+/g," ").trim();
+    var c=findCity(text);
+    if(!c&&codeTag) c=findCity(codeTag);
+    if(!c) c=findCity(text.replace(/\s*\(.*\)\s*$/,""));
+    if(!c){ missing.push(part); return; }
+    found.push({ city:c, mode:mode,
+                 code:airportCodeForQuery(text,c)||validAirportCode(codeTag,c[0]) });
   });
+  return { found:found, missing:missing, parts:parts };
+}
+document.getElementById("pasteBtn").addEventListener("click",function(){
+  var parsed=parsePasteRoute(document.getElementById("pasteInput").value);
+  var found=parsed.found, missing=parsed.missing;
+  if(!parsed.parts.length){ toast("Paste a route first — e.g. Paris → Versailles (train) → Paris (train)"); return; }
   if(found.length){
     pendingDayTripId=null;
     pushHistory("Paste route");
-    found.forEach(function(c){ state.stops.push(makeStop(c,"","plane")); });
+    found.forEach(function(item){
+      var prev=state.stops[state.stops.length-1];
+      if(prev&&item.mode) prev.mode=item.mode;
+      state.stops.push(makeStop(item.city,"","plane",item.code));
+    });
     trackRouteStarted(); trackEvent("stop_added",{ count:found.length });
     renderStops();
     document.getElementById("pasteInput").value="";
@@ -2189,7 +2298,7 @@ document.getElementById("toggleUnits").addEventListener("click",function(){
 });
 /* ---- templates, custom style, map mode ---- */
 var TEMPLATES=[
-  { id:"wrapped",label:"✈ Wanderloop",title:"WANDERLOOP",theme:"blue",font:"montserrat",mapMode:"flat" },
+  { id:"wrapped",label:"✈ Wanderloop",title:"MY YEAR IN TRAVEL",theme:"blue",font:"montserrat",mapMode:"flat" },
   { id:"honeymoon",label:"💍 Honeymoon",title:"HONEYMOON",theme:"peach",font:"hand",mapMode:"globe" },
   { id:"study",label:"🎓 Study Abroad",title:"STUDY ABROAD",theme:"mint",font:"rounded",mapMode:"flat" },
   { id:"road",label:"🚗 Road Trip",title:"ROAD TRIP",theme:"lilac",font:"mono",mapMode:"flat" },
@@ -2247,7 +2356,7 @@ document.getElementById("styleResetBtn").addEventListener("click",function(){
   applyTheme(state.theme); syncStyleControls(); scheduleAutosave(); render();
   toast("Back to theme colours");
 });
-/* ---- watermark toggle (default OFF, saved with settings) ---- */
+/* ---- watermark toggle (default ON, saved with settings) ---- */
 function syncWatermarkToggle(){
   var b=document.getElementById("watermarkToggle");
   if(b) b.setAttribute("aria-pressed",!!state.watermark);
@@ -2256,7 +2365,7 @@ document.getElementById("watermarkToggle").addEventListener("click",function(){
   state.watermark=!state.watermark;
   syncWatermarkToggle(); scheduleAutosave(); render();
   toast(state.watermark
-    ? "Watermark on — exports get a small “Made with Wanderloop” footer"
+    ? "Watermark on — exports get a small “✈ Wanderloop” mark"
     : "Watermark off — exports stay clean");
 });
 syncWatermarkToggle();
@@ -2350,7 +2459,7 @@ var AUTOSAVE_KEY="twm-autosave-v1";
 var autosaveReady=false, autosaveTimer=null;
 /** @returns {RouteData} Serializable route (never photos/music files). */
 function serializeRoute(){
-  return { v:4, tripId:state.tripId, year:state.year,title:state.title,name:state.name,speed:state.speed,exportSpeed:state.exportSpeed,
+  return { v:5, tripId:state.tripId, year:state.year,title:state.title,name:state.name,speed:state.speed,exportSpeed:state.exportSpeed,
     theme:state.theme,showCard:state.showCard,showLabels:state.showLabels,showDates:state.showDates,units:state.units,
     aspect:state.aspect,exportFormat:state.exportFormat,reducedMotion:!!state.reducedMotion,
     mapMode:state.mapMode,font:state.font,
@@ -2362,7 +2471,7 @@ function serializeRoute(){
         return { id:isUuid(ph.id)?ph.id:newUuid(), name:ph.name||"",
                  fx:ph.fx==null?0.5:ph.fx, fy:ph.fy==null?0.5:ph.fy };
       });
-      return { id:s.id, placeId:s.placeId||null, name:s.name,country:s.country,flag:s.flag,
+      return { id:s.id, placeId:s.placeId||null, code:s.code||"", name:s.name,displayName:s.displayName||"",country:s.country,flag:s.flag,
                lat:s.lat,lng:s.lng,date:s.date||"",endDate:s.endDate||"",mode:s.mode,
                fx:s.fx,fy:s.fy,photos:photos };
     }) };
@@ -2381,16 +2490,19 @@ function applyRouteData(data){
   if(data.stops.length>200) throw new Error("too many stops");
   state.tripId=isUuid(data.tripId)?data.tripId:(isUuid(data.id)?data.id:newUuid());
   state.year=cleanText(data.year,4).replace(/[^0-9]/g,"")||"2026";
-  state.title=cleanText(data.title,40)||"WANDERLOOP";
+  state.title=cleanText(data.title,40)||"MY YEAR IN TRAVEL";
+  if(!(data.v>=5)&&state.title==="WANDERLOOP") state.title="MY YEAR IN TRAVEL";
   state.name=cleanText(data.name,40);
   state.mapMode=data.mapMode==="globe"?"globe":"flat";
   state.font=FONT_STACKS[data.font]?data.font:"montserrat";
   state.textColor=cleanColor(data.textColor);
   state.accentColor=cleanColor(data.accentColor);
   state.bgColor=cleanColor(data.bgColor);
-  state.watermark=data.watermark===true;
+  state.watermark=(data.v>=5||data.fromShare)?data.watermark===true:true;
   if(typeof syncWatermarkToggle==="function") syncWatermarkToggle();
-  if(typeof data.sfxOn==="boolean") state.sfxOn=data.sfxOn;
+  if(data.v>=5&&typeof data.sfxOn==="boolean") state.sfxOn=data.sfxOn;
+  else if(!(data.v>=5)) state.sfxOn=false;
+  if(typeof syncSfxControls==="function") syncSfxControls();
   if(isFinite(data.sfxVolume)) state.sfxVolume=clamp(+data.sfxVolume,0,1);
   state.speed=snapSpeed(data.speed,PREVIEW_SPEEDS,2);
   state.exportSpeed=snapSpeed(data.exportSpeed,EXPORT_SPEEDS,2);
@@ -2424,7 +2536,8 @@ function applyRouteData(data){
          every innerHTML sink.) */
       var flag=(typeof s.flag==="string"&&s.flag.length<=8&&!/^[\x00-\x7F]+$/.test(s.flag)&&!/[<>&"'`]/.test(s.flag))?s.flag:"📍";
       var stop=makeStop([cleanText(s.name,60),cleanText(s.country,60),flag,+s.lat,+s.lng],
-        /^\d{4}-\d{2}-\d{2}$/.test(s.date||"")?s.date:"",MODES[s.mode]?s.mode:"plane");
+        /^\d{4}-\d{2}-\d{2}$/.test(s.date||"")?s.date:"",MODES[s.mode]?s.mode:"plane",s.code);
+      stop.displayName=cleanText(s.displayName,40).trim();
       /* Stable identity: keep a valid incoming stop UUID (share links,
          saved trips), mint one for legacy payloads, and never let two
          stops in one trip share an ID. placeId must be a real dataset
@@ -2470,8 +2583,8 @@ function encodeShareData(data){
   var compact={ v:3,tid:uuidToCompact(data.tripId),y:data.year,t:data.title,n:data.name,th:data.theme,a:data.aspect,f:data.exportFormat,
     sp:data.speed,es:data.exportSpeed,u:data.units,mm:data.mapMode,
     fo:data.font,tc:data.textColor,ac:data.accentColor,bc:data.bgColor,
-    o:[data.showCard?1:0,data.showLabels?1:0,data.showDates?1:0,data.watermark?1:0],
-    s:data.stops.map(function(s){ return [uuidToCompact(s.id),s.placeId||"",s.name,s.country,s.flag,Math.round(s.lat*1000)/1000,Math.round(s.lng*1000)/1000,s.date||"",s.mode||"plane",s.endDate||""]; }) };
+    o:[data.showCard?1:0,data.showLabels?1:0,data.showDates?1:0,data.watermark?1:0],wm:data.watermark?1:0,
+    s:data.stops.map(function(s){ return [uuidToCompact(s.id),s.placeId||"",s.name,s.country,s.flag,Math.round(s.lat*1000)/1000,Math.round(s.lng*1000)/1000,s.date||"",s.mode||"plane",s.endDate||"",s.code||"",s.displayName||""]; }) };
   return bytesToBase64Url(new TextEncoder().encode(JSON.stringify(compact)));
 }
 /** @param {string} code @returns {RouteData} */
@@ -2481,17 +2594,17 @@ function decodeShareData(code){
   var compact=JSON.parse(new TextDecoder().decode(base64UrlToBytes(code)));
   if(!compact||typeof compact!=="object"||!Array.isArray(compact.s)||compact.s.length>200)
     throw new Error("bad share link");
-  return { tripId:compactToUuid(compact.tid),
+  return { v:compact.wm===undefined?undefined:5,fromShare:true,tripId:compactToUuid(compact.tid),
     year:compact.y,title:compact.t,name:compact.n,theme:compact.th,aspect:compact.a,exportFormat:compact.f,
     speed:compact.sp,exportSpeed:compact.es,units:compact.u,
     mapMode:compact.mm,font:compact.fo,
     textColor:compact.tc,accentColor:compact.ac,bgColor:compact.bc,
     showCard:!compact.o||compact.o[0]!==0, showLabels:!compact.o||compact.o[1]!==0, showDates:!!(compact.o&&compact.o[2]),
-    watermark:!!(compact.o&&compact.o[3]),
+    watermark:compact.wm===undefined?true:!!compact.wm,
     stops:compact.s.filter(function(a){ return Array.isArray(a); })
       .map(function(a){
         if(compact.v>=3) return { id:compactToUuid(a[0]),placeId:a[1]||null,
-          name:a[2],country:a[3],flag:a[4],lat:a[5],lng:a[6],date:a[7],mode:a[8],endDate:a[9]||"" };
+          name:a[2],country:a[3],flag:a[4],lat:a[5],lng:a[6],date:a[7],mode:a[8],endDate:a[9]||"",code:a[10]||"",displayName:a[11]||"" };
         /* v2 legacy link: no IDs — placeId re-derived, stop UUID minted
            by applyRouteData, trip UUID minted there too. */
         return { id:"",placeId:placeIdForStopLike(a[0],a[1],a[3],a[4]),
@@ -2606,7 +2719,7 @@ function updateQualityLabels(){
   for(var i=0;i<sel.options.length;i++){
     var scale=parseFloat(sel.options[i].value);
     var w=Math.round(W*scale), h=Math.round(H*scale);
-    var suffix=scale===1.3333&&state.aspect==="9:16"?" ★":(w>=2160?" · 4K":(w>=1080&&scale>=2?" · HD":""));
+    var suffix=scale===2&&state.aspect==="9:16"?" · HD ★":(w>=2160||h>=2160?" · 4K":(scale>=2?" · HD":""));
     sel.options[i].textContent=w+" × "+h+suffix;
   }
 }
@@ -2628,7 +2741,7 @@ var captionEdited=false;
 function generateCaption(){
   var st=stats(), seen={}, places=[], countries=[];
   state.stops.forEach(function(s){
-    if(!seen[s.name.toLowerCase()]){ seen[s.name.toLowerCase()]=1; places.push(s.name+(s.flag?" "+s.flag:"")); }
+    if(!seen[stopLabel(s).toLowerCase()]){ seen[stopLabel(s).toLowerCase()]=1; places.push(stopLabel(s)+(s.flag?" "+s.flag:"")); }
     if(s.country&&countries.indexOf(s.country)<0) countries.push(s.country);
   });
   var route=places.slice(0,7).join(" → ")+(places.length>7?" → …":"");
@@ -2637,7 +2750,7 @@ function generateCaption(){
     var tag="#"+c.replace(/[^a-zA-Z0-9 ]/g,"").split(" ").map(function(w){ return w.charAt(0).toUpperCase()+w.slice(1); }).join("");
     if(tags.indexOf(tag)<0) tags.push(tag);
   });
-  return (state.year||"2026")+" WANDERLOOP ✈️\n"
+  return (state.year||"2026")+" "+(state.title||"MY YEAR IN TRAVEL").toUpperCase()+" ✈️\n"
     +st.legs+" legs · "+st.places+" places · "+st.countries+" countries · "+distValue(st.miles).toLocaleString()+" "+(state.units==="km"?"km":"miles")+"\n"
     +(route?route+"\n":"")
     +"same time next year? ✦\n"+tags.join(" ");
@@ -2705,7 +2818,8 @@ function findStopsInText(text){
   var codeRe=/\b[A-Z]{3}\b/g;
   while((m=codeRe.exec(text))){
     if(CODES[m[0]]&&CITY_MAP[CODES[m[0]].toLowerCase()])
-      hits.push({pos:m.index,end:m.index+3,city:CITY_MAP[CODES[m[0]].toLowerCase()]});
+      hits.push({pos:m.index,end:m.index+3,city:CITY_MAP[CODES[m[0]].toLowerCase()],
+                 code:validAirportCode(m[0],CODES[m[0]])});
   }
   var norm=normText(text);
   CITIES.forEach(function(c){
@@ -2721,7 +2835,14 @@ function findStopsInText(text){
   var picked=[], lastEnd=-1;
   hits.forEach(function(h){
     if(h.pos<lastEnd) return;
-    if(picked.length&&picked[picked.length-1].city[0]===h.city[0]){ lastEnd=h.end; return; }
+    var last=picked[picked.length-1];
+    if(last&&last.city[0]===h.city[0]&&!(last.code&&h.code&&last.code!==h.code)){
+      /* Same city twice in a row ("Bangkok (DMK)", "JFK New York") is
+         one stop — keep whichever mention named the airport. Two
+         different airports of one city (JFK → LGA) stay two stops. */
+      if(!last.code&&h.code) last.code=h.code;
+      lastEnd=h.end; return;
+    }
     picked.push(h); lastEnd=h.end;
   });
   return picked;
@@ -2750,7 +2871,7 @@ function parseImportText(text){
        train to Amsterdam"). */
     var seg=text.slice(i===0?Math.max(0,h.pos-40):h.pos,picked[i+1]?picked[i+1].pos:text.length);
     return { name:h.city[0],country:h.city[1],flag:h.city[2],lat:h.city[3],lng:h.city[4],
-             date:date,mode:modeInSegment(seg) };
+             code:h.code||"",date:date,mode:modeInSegment(seg) };
   });
 }
 /** @param {string} text @returns {Array<Object>} Stops found in .ics events. */
@@ -2777,10 +2898,12 @@ function parseICS(text){
     if(!found.length) found=parseImportText(field("LOCATION")+" "+field("DESCRIPTION"));
     found.forEach(function(s){
       if(date) s.date=date;
-      if(stops.length&&stops[stops.length-1].name===s.name){
+      var prevStop=stops[stops.length-1];
+      if(prevStop&&prevStop.name===s.name&&!(prevStop.code&&s.code&&prevStop.code!==s.code)){
         /* Same city ending one event and starting the next: keep one stop,
            but take the departing leg's transport from the new event. */
-        stops[stops.length-1].mode=s.mode;
+        prevStop.mode=s.mode;
+        if(!prevStop.code&&s.code) prevStop.code=s.code;
         return;
       }
       stops.push(s);
@@ -2798,7 +2921,7 @@ function showImportPreview(stops,sourceLabel){
   }
   box.innerHTML='<b>Found '+stops.length+' stop'+(stops.length>1?"s":"")+'</b> <span style="color:var(--muted);font-weight:600">from '+esc(sourceLabel)+' — check them before importing:</span>'
     +'<ol>'+stops.map(function(s){
-        return '<li>'+esc(s.name)+' '+esc(s.flag||"")+' <small>'+(s.date?fmtDate(s.date)+" · ":"")+MODE_LABEL[s.mode]+' next</small></li>';
+        return '<li>'+esc(s.name)+' '+esc(s.flag||"")+' <small>'+(s.code?esc(s.code)+" · ":"")+(s.date?fmtDate(s.date)+" · ":"")+MODE_LABEL[s.mode]+' next</small></li>';
       }).join("")+'</ol>'
     +'<div class="route-actions"><button class="btn peach" data-import="replace">Replace my route</button>'
     +'<button class="btn ghost" data-import="append">Append to route</button>'
@@ -2828,7 +2951,7 @@ document.getElementById("importPreview").addEventListener("click",function(e){
   }
   pushHistory("Import trip");
   var imported=pendingImport.map(function(s){
-    return makeStop([s.name,s.country,s.flag,s.lat,s.lng],s.date,s.mode);
+    return makeStop([s.name,s.country,s.flag,s.lat,s.lng],s.date,s.mode,s.code);
   });
   if(btn.dataset.import==="replace"){ state.tripId=newUuid(); state.stops=imported; }
   else state.stops=state.stops.concat(imported);
@@ -3199,7 +3322,7 @@ document.getElementById("installBtn").addEventListener("click",function(){
 });
 /* Small public API — handy for testing and for embedding. */
 window.Wanderloop={
-  parseImportText:parseImportText,parseICS:parseICS,
+  parseImportText:parseImportText,parseICS:parseICS,parsePasteRoute:parsePasteRoute,stats:stats,
   encodeShareData:encodeShareData,decodeShareData:decodeShareData,
   generateCaption:generateCaption,encodeGIFBytes:encodeGIFBytes,
   serializeRoute:serializeRoute,parseExif:parseExif,scorePhoto:scorePhoto,
@@ -3220,7 +3343,7 @@ window.TravelWrapped=window.Wanderloop; /* legacy alias for older embeds/tests *
 /* ============================== ALL-13: TYPES (JSDoc) ==============================
    @typedef {{placeId:string,name:string,country:string,flag:string,lat:number,lng:number}} Place
    @typedef {{id:string,name:string,fx:number,fy:number}} PhotoMeta
-   @typedef {{id:string,placeId:?string,name:string,country:string,flag:string,lat:number,lng:number,
+   @typedef {{id:string,placeId:?string,code:string,name:string,displayName:string,country:string,flag:string,lat:number,lng:number,
      date:string,endDate:string,mode:string,photo:?string,photoImg:?HTMLImageElement,photoName:string,
      fx:number,fy:number,photos:Array<Object>,photoMeta:PhotoMeta[]}} Stop
    @typedef {{v:number,tripId:string,year:string,title:string,name:string,theme:string,aspect:string,
@@ -4241,7 +4364,7 @@ document.getElementById("challengeBtn").addEventListener("click",function(){
     g.fillText(it[1],x+140,710);
   });
   var seen={}, places=[];
-  state.stops.forEach(function(sp){ if(!seen[sp.name]){ seen[sp.name]=1; places.push(sp.name); } });
+  state.stops.forEach(function(sp){ if(!seen[stopLabel(sp)]){ seen[stopLabel(sp)]=1; places.push(stopLabel(sp)); } });
   g.fillStyle=NAVY; g.font="700 38px Montserrat, sans-serif";
   wrapCanvasText(g,places.join(" → "),540,850,920,52,3);
   g.font="900 58px Montserrat, sans-serif"; g.fillStyle=PEACHD;
