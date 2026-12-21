@@ -108,8 +108,8 @@
           <label class="field">Export size
             <select id="qualitySelect" aria-label="Export resolution">
               <option value="1">540 × 960</option>
-              <option value="1.3333" selected>720 × 1280 ★</option>
-              <option value="2">1080 × 1920 · HD</option>
+              <option value="1.3333">720 × 1280</option>
+              <option value="2" selected>1080 × 1920 · HD ★</option>
               <option value="4">2160 × 3840 · 4K</option>
             </select>
           </label>
@@ -139,7 +139,7 @@
         </div>
         <div class="export-support" id="exportSupport" role="status"></div>
         <div class="watermark-row">
-          <button class="toggle" id="watermarkToggle" aria-pressed="false" title="Adds a small “Made with Wanderloop” footer to the video, GIF and poster">Made with… watermark</button>
+          <button class="toggle" id="watermarkToggle" aria-pressed="true" title="Small “✈ Wanderloop” mark on the video, GIF and poster">✈ Wanderloop watermark</button>
         </div>
         <p class="export-estimate" id="exportEstimate"></p>
         <div class="progress" id="exportProgress" role="progressbar" aria-label="Export progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
@@ -166,7 +166,7 @@
             <input id="yearInput" type="text" inputmode="numeric" maxlength="4" value="2026">
           </label>
           <label class="field">Title
-            <input id="titleInput" type="text" maxlength="26" value="WANDERLOOP">
+            <input id="titleInput" type="text" maxlength="30" value="MY YEAR IN TRAVEL">
           </label>
           <label class="field">Your name / handle
             <input id="nameInput" type="text" maxlength="30" placeholder="@yourhandle">
@@ -224,7 +224,7 @@
         <div class="chips" id="quickChips" aria-label="Popular cities"></div>
         <details class="manual">
           <summary>Paste a whole route at once</summary>
-          <textarea class="paste" id="pasteInput" placeholder="NYC → Reykjavík → Paris → Amsterdam → Tokyo" aria-label="Paste a route list"></textarea>
+          <textarea class="paste" id="pasteInput" placeholder="Paris → Versailles (train) → Paris (train) → Amsterdam (plane)" aria-label="Paste a route list"></textarea>
           <button class="btn ghost" id="pasteBtn" style="margin-top:8px;width:100%">+ Add all of these stops</button>
           <p class="hint" id="pasteHint" role="status"></p>
         </details>
@@ -291,7 +291,7 @@
           <label class="field">Start song at (seconds)<input type="number" id="musicOffset" min="0" step="1" value="0" aria-label="Music start offset in seconds"></label>
         </div>
         <div class="music-row" style="margin-top:12px">
-          <button class="toggle" id="sfxBtn" aria-pressed="true">🔊 Sound effects</button>
+          <button class="toggle" id="sfxBtn" aria-pressed="false">🔊 Sound effects</button>
           <label class="field" style="flex:1;min-width:130px">SFX volume<input type="range" class="vol" id="sfxVolume" min="0" max="100" value="50" aria-label="Sound effects volume"></label>
         </div>
         <audio id="musicAudio" preload="auto" style="display:none"></audio>
