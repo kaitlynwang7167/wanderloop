@@ -492,7 +492,7 @@
         <p class="hint"><b>Error monitoring:</b> uncaught errors now show a friendly toast and send one anonymous <code>client_error</code> metrics event (sanitised, truncated message only — no route, photo, name or identifier data; capped per visit). <code>client_error</code> is in the live metrics worker allowlist (redeployed Dec 20, 2026), so the dashboard error rate below is real.</p>
         <p class="hint"><b>License:</b> © 2026 Kaitlyn Wang. All rights reserved — the site and its code may not be copied, redistributed, or reused without permission. To switch to open source later, replace the repo <code>LICENSE</code> file with the MIT license text (keeping the © line), update the footer and Credits note to say “MIT”, and note that MIT applies from that commit onward — it can't retroactively un-reserve earlier copies, and it doesn't cover your name/branding or user content.</p>
         <div class="dev-results" id="devResults" aria-live="polite"></div>
-        <p class="hint"><b>Metrics allowlist:</b> the page sends 13 events — <code>page_view</code>, <code>route_started</code>, <code>stop_added</code>, <code>photo_added</code>, <code>video_exported</code>, <code>share_clicked</code>, <code>template_used</code>, <code>globe_used</code>, <code>challenge_created</code>, <code>qr_created</code>, <code>embed_copied</code>, <code>gallery_submitted</code> and <code>client_error</code> — all confirmed live in the metrics worker allowlist (Dec 20, 2026), so every funnel row in the dashboard can fill in.</p>
+        <p class="hint"><b>Metrics allowlist:</b> the page sends 14 events — <code>page_view</code>, <code>route_started</code>, <code>stop_added</code>, <code>photo_added</code>, <code>video_exported</code>, <code>share_clicked</code>, <code>template_used</code>, <code>globe_used</code>, <code>challenge_created</code>, <code>qr_created</code>, <code>embed_copied</code>, <code>gallery_submitted</code>, <code>donate_clicked</code> (Ko-fi button, with <code>source</code> = footer/export) and <code>client_error</code>. The first 13 are confirmed live in the metrics worker allowlist (Dec 20, 2026); add <code>"donate_clicked"</code> to the worker's <code>ALLOWED_EVENTS</code> and redeploy so Ko-fi clicks start counting.</p>
         <p class="hint">Performance: fixed-resolution canvas (no runaway device-pixel-ratio), land-ring viewport culling, rendering pauses when the tab is hidden, heavy panels initialise lazily, and photos are downscaled before use. Lighthouse checklist: serve over HTTPS with gzip/brotli, cache the HTML + icons, keep the font subset, and audit in an incognito window.</p>
       </div>
 
@@ -558,6 +558,10 @@
   </div>
 
   <footer>
+    <div class="kofi-footer">
+      <p>Enjoyed Wanderloop? It's free, made by one person — a coffee keeps it that way ✈</p>
+      <a class="kofi-btn" data-kofi-source="footer" href="https://ko-fi.com/wanderloop" target="_blank" rel="noopener" aria-label="Buy me a coffee on Ko-fi (opens in a new tab)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.2 2.6c-.9 1.1.9 1.7 0 2.9M12.4 2.6c-.9 1.1.9 1.7 0 2.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M3.5 8.5h13v5.2a5.3 5.3 0 0 1-5.3 5.3H8.8a5.3 5.3 0 0 1-5.3-5.3z" fill="currentColor"/><path d="M16.5 10h1.2a3.1 3.1 0 0 1 0 6.2h-1.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 16.6s-2.5-1.5-2.5-3.1c0-.9.7-1.5 1.4-1.5.5 0 .9.3 1.1.7.2-.4.6-.7 1.1-.7.7 0 1.4.6 1.4 1.5 0 1.6-2.5 3.1-2.5 3.1z" fill="#FFD1DC"/></svg>Buy me a coffee on Ko-fi</a>
+    </div>
     Made by Kaitlyn Wang · for the group chat · add your stops, export, post it, tag your travel buddies ✈<br>
     Shortcuts: <kbd>Space</kbd> play / pause · <kbd>←</kbd><kbd>→</kbd> scrub · <kbd>R</kbd> restart · <kbd>Ctrl/⌘ Z</kbd> undo · <kbd>[</kbd><kbd>]</kbd> prev / next stop · <kbd>-</kbd><kbd>+</kbd> preview speed<br>
     Built with vanilla JavaScript + HTML5 Canvas · photos and music never leave your device<br>
@@ -893,6 +897,6 @@ export default {
   }
 };
 </script>
-<script src="js/app.js"></script>
+<script src="js/app.js" defer></script>
 </body>
 </html>
