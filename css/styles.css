@@ -417,6 +417,17 @@
   .kofi-card-text b{ display:block; font-size:14px; font-weight:900; color:var(--navy); }
   .kofi-card-text span{ display:block; font-size:12px; font-weight:600; color:var(--muted); line-height:1.5; margin-top:2px; }
   @media (prefers-reduced-motion: reduce){ .kofi-btn{ transition:none; } }
+  /* ---- optional email capture (save my trips / launch updates) ---- */
+  .waitlist-box{ margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
+  .waitlist-box b{ display:block; font-size:13.5px; font-weight:900; color:var(--navy); }
+  .waitlist-box p{ margin:4px 0 10px; font-size:12.5px; font-weight:500; color:var(--muted); line-height:1.55; }
+  .waitlist-form{ display:flex; gap:8px; flex-wrap:wrap; }
+  .waitlist-form input{ flex:1; min-width:190px; border:1.5px solid var(--line); border-radius:12px; padding:0 12px; font-size:13.5px; font-weight:600; color:var(--navy); background:#FBFDFE; }
+  .waitlist-form input:focus{ outline:2px solid var(--blue-deep); border-color:var(--blue-deep); }
+  .waitlist-status{ font-size:12px; font-weight:700; color:var(--navy-soft); line-height:1.5; margin:9px 0 0; }
+  .waitlist-forget{ border:none; background:none; color:var(--muted); font-weight:800; font-size:12px; padding:6px 2px; min-height:36px; text-decoration:underline; }
+  .waitlist-footer{ max-width:560px; margin:16px auto 4px; text-align:center; }
+  .waitlist-footer p{ margin:0 0 9px; font-size:13px; font-weight:700; color:var(--navy-soft); line-height:1.55; }
 
 
 ",
