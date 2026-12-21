@@ -207,7 +207,13 @@ window.addEventListener("unhandledrejection", function(e){
     (r && (r.message || String(r))) || "Unhandled promise rejection");
 });
 /* ============================== DATA ============================== */
-/* [name, country, flag, lat, lng] */
+/* Curated shortcut list ONLY: popular places + airport codes resolve
+   instantly (and keep working if the geocoder is unreachable). It is
+   NOT the set of places you can add — any other city/town/village is
+   looked up live in OpenStreetMap (see PLACE SEARCH below), so a place
+   missing here is never missing from Wanderloop. Never reorder or
+   remove entries: old share links store indexes into this list.
+   [name, country, flag, lat, lng] — geocoded places add [5]=region. */
 var CITIES = [
 ["New York","United States","🇺🇸",40.71,-74.01],["Los Angeles","United States","🇺🇸",34.05,-118.24],
 ["San Francisco","United States","🇺🇸",37.77,-122.42],["Chicago","United States","🇺🇸",41.88,-87.63],
@@ -364,16 +370,47 @@ function cityCode(c){
   for(var code in CODES) if(CODES[code]===c[0]) return code;
   return "";
 }
+function normPlaceName(t){
+  return String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .toLowerCase().replace(/\s+/g," ").trim();
+}
+/* Curated places plus any places geocoded earlier this session. */
+function allKnownCities(){ return CITIES.concat(knownPlaces||[]); }
+/* Local (instant, offline-safe) lookup. Returns null for anything the
+   curated list + session cache don't know — callers then geocode it,
+   so null never means "that place can't be added". A qualified name
+   ("Springfield, Illinois", "Paris, Texas") only matches locally when
+   the qualifier agrees; otherwise it goes to the geocoder whole,
+   never silently to the same-named curated city. */
 function findCity(query){
   var q=(query||"").trim(); if(!q) return null;
+  var comma=q.indexOf(",");
+  if(comma>-1){
+    var head=q.slice(0,comma).trim(), qual=normPlaceName(q.slice(comma+1));
+    var cands=allKnownCities().filter(function(c){
+      return normPlaceName(c[0])===normPlaceName(head);
+    });
+    var byHead=findCity(head);
+    if(byHead&&cands.indexOf(byHead)<0) cands.push(byHead);
+    var match=cands.filter(function(c){
+      return qual===normPlaceName(c[0])||qual===normPlaceName(c[1])
+        ||qual===normPlaceName(c[5]||"")
+        ||qual===normPlaceName(placeDetail(c));
+    });
+    if(match.length) return match[0];
+    match=cands.filter(function(c){
+      return (c[1]&&qual.indexOf(normPlaceName(c[1]))>-1)
+        ||(c[5]&&qual.indexOf(normPlaceName(c[5]))>-1);
+    });
+    return match.length===1 ? match[0] : null;
+  }
   if(CITY_MAP[q.toLowerCase()]) return CITY_MAP[q.toLowerCase()];
   var up=q.toUpperCase();
   if(CODES[up]&&CITY_MAP[CODES[up].toLowerCase()]) return CITY_MAP[CODES[up].toLowerCase()];
   if(ALIASES[q.toLowerCase()]) return CITY_MAP[ALIASES[q.toLowerCase()].toLowerCase()];
-  var norm=function(t){ return t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); };
-  var nq=norm(q), i;
-  for(i=0;i<CITIES.length;i++) if(norm(CITIES[i][0])===nq) return CITIES[i];
-  var hits=CITIES.filter(function(c){ return norm(c[0]).indexOf(nq)===0; });
+  var nq=normPlaceName(q), known=allKnownCities(), i;
+  for(i=0;i<known.length;i++) if(normPlaceName(known[i][0])===nq) return known[i];
+  var hits=known.filter(function(c){ return normPlaceName(c[0]).indexOf(nq)===0; });
   return hits.length===1 ? hits[0] : null;
 }
 /* Airport identity: a stop entered by airport code (JFK, DMK, NRT…)
@@ -389,6 +426,175 @@ function validAirportCode(code,cityName){
 }
 function airportCodeForQuery(query,city){
   return city ? validAirportCode(query,city[0]) : "";
+}
+/* ============================== PLACE SEARCH (GEOCODING) ==============================
+   Any place on Earth, not just the curated list: search-as-you-type and
+   explicit lookups resolve against OpenStreetMap data — Photon (komoot,
+   built for autocomplete) first, Nominatim as a throttled fallback for
+   explicit Add/paste lookups only (its usage policy forbids powering
+   autocomplete and asks for max ~1 request/second, cached results and
+   an identifying referer, all honoured below). A geocoded place becomes
+   an ordinary stop carrying its own name/country/region/coords inline,
+   so share links, autosave and exports reopen fine offline and never
+   depend on the curated list. Only the typed/pasted place name (plus,
+   for unqualified names, the previous stop's approximate area rounded
+   to ~11 km, to rank same-name places) is sent to the geocoder —
+   never photos, EXIF locations or the route itself. */
+var knownPlaces=[];   /* geocoded this session: [name,country,flag,lat,lng,region] */
+var geocodeCache={};  /* normalized query -> Promise<city[]> */
+function placeDetail(c){ return c[5] ? c[5]+", "+c[1] : (c[1]||""); }
+function flagForCountryCode(cc){
+  cc=String(cc||"").trim().toUpperCase();
+  if(cc==="UK") cc="GB";
+  if(!/^[A-Z]{2}$/.test(cc)) return "📍";
+  return String.fromCodePoint(0x1F1E6+cc.charCodeAt(0)-65,0x1F1E6+cc.charCodeAt(1)-65);
+}
+function samePlace(a,b){
+  if(!a||!b||normPlaceName(a[1])!==normPlaceName(b[1])) return false;
+  var dLat=Math.abs(a[3]-b[3]), dLng=Math.abs(a[4]-b[4]);
+  var na=normPlaceName(a[0]), nb=normPlaceName(b[0]);
+  if(na===nb) return dLat<0.08&&dLng<0.08;
+  /* "Bali" vs "Bali Island": same place, different label. */
+  return (na.indexOf(nb)===0||nb.indexOf(na)===0)&&dLat<0.35&&dLng<0.35;
+}
+function registerKnownPlace(c){
+  if(!c||CITIES.some(function(x){ return samePlace(x,c); })) return c;
+  if(!knownPlaces.some(function(x){ return samePlace(x,c); })) knownPlaces.push(c);
+  return c;
+}
+function registerKnownPlaces(list){ list.forEach(registerKnownPlace); return list; }
+function lastStopBias(){
+  if(typeof state==="object"&&state&&state.stops&&state.stops.length){
+    var s=state.stops[state.stops.length-1];
+    if(isFinite(s.lat)&&isFinite(s.lng)) return { lat:s.lat,lng:s.lng };
+  }
+  return null;
+}
+function fetchJson(url,referrerPolicy){
+  var opts={ headers:{ "Accept":"application/json" } };
+  if(referrerPolicy) opts.referrerPolicy=referrerPolicy;
+  var ctrl=null, timer=null;
+  if(typeof AbortController!=="undefined"){
+    ctrl=new AbortController(); opts.signal=ctrl.signal;
+    timer=setTimeout(function(){ try{ ctrl.abort(); }catch(e){} },8000);
+  }
+  return fetch(url,opts).then(function(r){
+    if(timer) clearTimeout(timer);
+    if(!r.ok) throw new Error("geocoder "+r.status);
+    return r.json();
+  },function(err){ if(timer) clearTimeout(timer); throw err; });
+}
+function cleanGeocoded(name,country,cc,lat,lng,region){
+  name=String(name||"").replace(/\s+/g," ").trim().slice(0,60);
+  country=String(country||"").replace(/\s+/g," ").trim().slice(0,60);
+  region=String(region||"").replace(/\s+/g," ").trim().slice(0,60);
+  if(region===country||region===name) region="";
+  lat=+lat; lng=+lng;
+  if(!name||!isFinite(lat)||!isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180) return null;
+  return [name,country,flagForCountryCode(cc),
+          Math.round(lat*100000)/100000,Math.round(lng*100000)/100000,region];
+}
+var PHOTON_PLACE_TYPES={ city:1,locality:1,district:1,county:1,state:1,country:1 };
+function photonPlace(f,queryHead){
+  var p=f&&f.properties, g=f&&f.geometry;
+  if(!p||!g||!Array.isArray(g.coordinates)) return null;
+  /* Settlements and named places (islands, suburbs…); landmarks only
+     when they are what was typed. Streets, stations, shops and streams
+     that happen to share a town's name never become stops. */
+  var keep=PHOTON_PLACE_TYPES[p.type]||p.osm_key==="place"
+    ||((p.osm_key==="natural"||p.osm_key==="tourism"||p.osm_key==="leisure"||p.osm_key==="historic")
+       &&normPlaceName(p.name).indexOf(queryHead)===0);
+  if(!keep) return null;
+  return cleanGeocoded(p.name,p.country,p.countrycode,
+                       g.coordinates[1],g.coordinates[0],p.state||p.county);
+}
+function dedupePlaces(list){
+  var out=[];
+  list.forEach(function(c){
+    if(c&&!out.some(function(x){ return samePlace(x,c); })) out.push(c);
+  });
+  return out;
+}
+function photonSearch(query,bias){
+  var url="https://photon.komoot.io/api/?q="+encodeURIComponent(query)
+    +"&limit=10&lang=en";
+  /* Bias same-name places toward where the route already is
+     ("Springfield" after Chicago means Illinois), unless the query
+     already carries its own qualifier. */
+  if(bias&&query.indexOf(",")<0)
+    url+="&lat="+bias.lat.toFixed(1)+"&lon="+bias.lng.toFixed(1);
+  var head=normPlaceName(query.split(",")[0]);
+  return fetchJson(url).then(function(data){
+    var scored=((data&&data.features)||[]).map(function(f,i){
+      var c=photonPlace(f,head);
+      if(!c) return null;
+      var n=normPlaceName(c[0]), score=i*-0.01;
+      if(n===head) score+=3; else if(n.indexOf(head)===0) score+=2;
+      else if(n.indexOf(head)>-1) score+=1;
+      if(f.properties.type==="city") score+=0.5;
+      else if(f.properties.type==="locality"||f.properties.type==="district") score+=0.25;
+      return { c:c,score:score };
+    }).filter(Boolean);
+    scored.sort(function(a,b){ return b.score-a.score; });
+    return dedupePlaces(scored.map(function(s){ return s.c; }));
+  });
+}
+var nominatimQueue=Promise.resolve(), nominatimLastAt=0;
+function nominatimSearch(query){
+  /* Serialized and spaced >=1.1s apart, per the Nominatim usage
+     policy; the origin referer identifies the app without leaking
+     the page path (the document itself is no-referrer). */
+  var run=function(){
+    var wait=Math.max(0,1100-(Date.now()-nominatimLastAt));
+    return new Promise(function(resolve){ setTimeout(resolve,wait); })
+      .then(function(){
+        nominatimLastAt=Date.now();
+        return fetchJson("https://nominatim.openstreetmap.org/search?format=jsonv2"
+          +"&addressdetails=1&limit=5&q="+encodeURIComponent(query),"origin");
+      })
+      .then(function(rows){
+        return dedupePlaces((Array.isArray(rows)?rows:[]).map(function(r){
+          var a=r.address||{};
+          var keep=r.class==="place"||r.class==="natural"||r.class==="tourism"
+            ||r.class==="leisure"||r.class==="historic"
+            ||(r.class==="boundary"&&r.type==="administrative");
+          if(!keep) return null;
+          return cleanGeocoded(
+            r.name||a.city||a.town||a.village||a.municipality||a.hamlet||a.suburb||a.county||a.state,
+            a.country,a.country_code,r.lat,r.lon,a.state||a.county);
+        }));
+      });
+  };
+  var result=nominatimQueue.then(run,run);
+  nominatimQueue=result.then(function(){},function(){});
+  return result;
+}
+/* Resolve a place name to candidate city arrays (best first).
+   allowFallback adds the Nominatim retry — explicit Add/paste only,
+   never search-as-you-type. Failures resolve to [] (offline keeps the
+   curated list working) and are not cached, so retrying once back
+   online works. */
+function geocodePlaces(query,bias,allowFallback){
+  query=String(query||"").trim();
+  if(!query) return Promise.resolve([]);
+  var key=normPlaceName(query), cached=geocodeCache[key];
+  if(cached) return cached.then(function(results){
+    if(results.length||!allowFallback) return results;
+    return nominatimSearch(query).then(registerKnownPlaces)
+      .catch(function(){ return []; });
+  });
+  var failed=false;
+  var promise=photonSearch(query,bias).catch(function(){ failed=true; return []; })
+    .then(function(results){
+      if(results.length||!allowFallback) return results;
+      return nominatimSearch(query).catch(function(){ failed=true; return []; });
+    })
+    .then(function(results){
+      if(failed&&!results.length) delete geocodeCache[key];
+      return registerKnownPlaces(results);
+    });
+  geocodeCache[key]=promise;
+  return promise;
 }
 /* ============================== STABLE IDS + PLACES ==============================
    Prep for ratings/recs later: every trip and stop gets a UUID that
@@ -611,7 +817,7 @@ function makeStop(cityArr, date, mode, code){
   return { id:newUuid(),
            placeId:placeIdForStopLike(cityArr[0],cityArr[1],cityArr[3],cityArr[4]),
            code:validAirportCode(code,cityArr[0]),
-           name:cityArr[0], displayName:"", country:cityArr[1], flag:cityArr[2],
+           name:cityArr[0], displayName:"", country:cityArr[1], region:cityArr[5]||"", flag:cityArr[2],
            lat:cityArr[3], lng:cityArr[4], date:date||"", endDate:"", mode:mode||"plane",
            photo:null, photoImg:null, photoName:"", fx:0.5, fy:0.5, photos:[], photoMeta:[] };
 }
@@ -2657,7 +2863,7 @@ function updateStats(){
    by a fresh return to that base. */
 var pendingDayTripId=null;
 function freshStopLike(s,mode){
-  var copy=makeStop([s.name,s.country,s.flag,s.lat,s.lng],"",mode||"plane",s.code);
+  var copy=makeStop([s.name,s.country,s.flag,s.lat,s.lng,s.region],"",mode||"plane",s.code);
   copy.placeId=s.placeId;
   copy.displayName=s.displayName||"";
   return copy;
@@ -2692,7 +2898,7 @@ function renderStops(){
       +'<div class="stop-head">'
       +  '<button class="mini-btn drag-handle" draggable="true" data-drag="'+i+'" aria-label="Drag to reorder '+esc(s.name)+'" title="Drag to reorder">⠿</button>'
       +  '<span class="stop-num">'+(i+1)+'</span>'
-      +  '<div class="stop-title"><b>'+esc(stopLabel(s))+' '+esc(s.flag||"")+'</b><span>'+esc(s.country||"")+(s.code?" · "+esc(s.code):"")+(s.displayName?" · "+esc(s.name):"")+'</span></div>'
+      +  '<div class="stop-title"><b>'+esc(stopLabel(s))+' '+esc(s.flag||"")+'</b><span>'+esc([s.region,s.country].filter(Boolean).join(", "))+(s.code?" · "+esc(s.code):"")+(s.displayName?" · "+esc(s.name):"")+'</span></div>'
       +  '<button class="mini-btn" data-act="up" aria-label="Move up" '+(i===0?"disabled":"")+'>↑</button>'
       +  '<button class="mini-btn" data-act="down" aria-label="Move down" '+(i===state.stops.length-1?"disabled":"")+'>↓</button>'
       +  '<button class="mini-btn" data-act="dup" aria-label="Duplicate stop" title="Duplicate">⧉</button>'
@@ -2876,10 +3082,13 @@ stopList.addEventListener("change",function(e){
     });
   }
 });
-/* add stop: search-as-you-type with airport codes */
+/* add stop: search-as-you-type over every place, not just the curated
+   list — local matches (popular places, airport codes) appear instantly,
+   then OpenStreetMap results merge in (debounced, cached, race-guarded). */
 var cityInput=document.getElementById("cityInput");
 var citySuggest=document.getElementById("citySuggest");
-var suggestItems=[], suggestActive=-1;
+var suggestItems=[], suggestActive=-1, suggestNote="", suggestRemote=false;
+var suggestSeq=0, suggestTimer=null;
 function addCity(c,quiet,code){
   if(!quiet) pushHistory("Add "+c[0]);
   var base=insertAddedStop(makeStop(c,"","plane",code));
@@ -2898,14 +3107,16 @@ function addCityByName(name){
 function normText(t){ return t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
 function searchCities(q){
   q=q.trim(); if(!q) return [];
-  var nq=normText(q), up=q.toUpperCase(), scored=[];
-  CITIES.forEach(function(c){
-    var name=normText(c[0]), country=normText(c[1]), code=cityCode(c), score=-1;
+  var nq=normPlaceName(q), up=q.toUpperCase(), scored=[];
+  allKnownCities().forEach(function(c){
+    var name=normPlaceName(c[0]), country=normPlaceName(c[1]),
+        region=normPlaceName(c[5]||""), code=cityCode(c), score=-1;
     if(code&&code===up) score=100;
     else if(name===nq) score=95;
     else if(name.indexOf(nq)===0) score=80;
     else if(code&&code.indexOf(up)===0&&up.length>=2) score=70;
     else if(name.indexOf(nq)>-1) score=55;
+    else if(region&&region.indexOf(nq)===0) score=45;
     else if(country.indexOf(nq)===0) score=40;
     if(score>=0) scored.push({c:c,score:score,code:code});
   });
@@ -2913,24 +3124,62 @@ function searchCities(q){
   return scored.slice(0,8);
 }
 function hideSuggest(){
+  suggestSeq++; clearTimeout(suggestTimer);
   citySuggest.classList.remove("on"); citySuggest.innerHTML="";
-  suggestItems=[]; suggestActive=-1;
+  suggestItems=[]; suggestActive=-1; suggestNote=""; suggestRemote=false;
   cityInput.setAttribute("aria-expanded","false");
 }
-function showSuggest(){
-  suggestItems=searchCities(cityInput.value);
-  suggestActive=suggestItems.length?0:-1;
-  if(!suggestItems.length){ hideSuggest(); return; }
+function renderSuggest(){
+  if(!suggestItems.length&&!suggestNote){
+    citySuggest.classList.remove("on"); citySuggest.innerHTML="";
+    cityInput.setAttribute("aria-expanded","false");
+    return;
+  }
   citySuggest.innerHTML=suggestItems.map(function(it,i){
     return '<button type="button" role="option" data-i="'+i+'" class="'+(i===suggestActive?"active":"")+'" aria-selected="'+(i===suggestActive)+'">'
-      +'<span>'+it.c[2]+'</span><span>'+esc(it.c[0])+' <small>'+esc(it.c[1])+'</small></span>'
+      +'<span>'+it.c[2]+'</span><span>'+esc(it.c[0])+' <small>'+esc(placeDetail(it.c))+'</small></span>'
       +(it.code?'<span class="code">'+it.code+'</span>':"")+'</button>';
-  }).join("");
+  }).join("")
+    +(suggestNote?'<div class="suggest-note" role="status">'+esc(suggestNote)+'</div>':"")
+    +(suggestRemote?'<div class="suggest-foot">Place data © OpenStreetMap contributors</div>':"");
   citySuggest.classList.add("on");
   cityInput.setAttribute("aria-expanded","true");
 }
+function showSuggest(){
+  var q=cityInput.value.trim(), seq=++suggestSeq;
+  clearTimeout(suggestTimer);
+  suggestItems=searchCities(q);
+  suggestActive=suggestItems.length?0:-1;
+  suggestNote=""; suggestRemote=false;
+  if(!q){ hideSuggest(); return; }
+  /* An exact airport code is already answered locally; anything else
+     also searches the whole map, so same-name towns and places the
+     curated list never heard of show up alongside the popular ones. */
+  var codeOnly=q.length===3&&CODES[q.toUpperCase()];
+  if(q.length>=3&&!codeOnly){
+    suggestNote="Searching places worldwide…";
+    suggestTimer=setTimeout(function(){
+      geocodePlaces(q,lastStopBias(),false).then(function(results){
+        if(seq!==suggestSeq||cityInput.value.trim()!==q) return;
+        var merged=suggestItems.slice();
+        results.forEach(function(c){
+          if(!merged.some(function(it){ return samePlace(it.c,c); }))
+            merged.push({c:c,score:0,code:"",remote:true});
+        });
+        suggestItems=merged.slice(0,8);
+        suggestRemote=results.length>0;
+        if(suggestActive<0&&suggestItems.length) suggestActive=0;
+        suggestNote=suggestItems.length?""
+          :"Couldn't find “"+q+"” — try adding a state or country (e.g. Springfield, Illinois), or check your connection.";
+        renderSuggest();
+      });
+    },350);
+  }
+  renderSuggest();
+}
 function pickSuggest(i){
   var it=suggestItems[i]; if(!it) return;
+  registerKnownPlace(it.c);
   addCity(it.c,false,airportCodeForQuery(cityInput.value,it.c));
   cityInput.value=""; hideSuggest(); cityInput.focus();
 }
@@ -2959,43 +3208,145 @@ cityInput.addEventListener("keydown",function(e){
     else document.getElementById("addBtn").click();
   }
 });
+var addBusy=false;
 document.getElementById("addBtn").addEventListener("click",function(){
-  if(addCityByName(cityInput.value)){ cityInput.value=""; hideSuggest(); cityInput.focus(); }
-  else {
-    cityInput.focus(); cityInput.select();
-    toast("Hmm, don't know that one — pick from the suggestions or add it by coordinates below");
-  }
+  if(addBusy) return;
+  var q=cityInput.value.trim();
+  if(!q){ cityInput.focus(); toast("Type a city or town first — any place works ✈"); return; }
+  if(addCityByName(q)){ cityInput.value=""; hideSuggest(); cityInput.focus(); return; }
+  /* Not a curated place: look it up for real (explicit lookup, so the
+     Nominatim fallback is allowed) and add the best match. */
+  var btn=this, label=btn.textContent;
+  addBusy=true; btn.disabled=true; btn.textContent="Searching…";
+  geocodePlaces(q,lastStopBias(),true).then(function(results){
+    addBusy=false; btn.disabled=false; btn.textContent=label;
+    if(cityInput.value.trim()!==q) return; /* user kept typing meanwhile */
+    if(results.length){
+      addCity(results[0],false,"");
+      cityInput.value=""; hideSuggest(); cityInput.focus();
+    } else {
+      hideSuggest();
+      cityInput.focus(); cityInput.select();
+      toast("Couldn't find “"+q+"” — try adding a state or country, or add it by coordinates below");
+    }
+  });
 });
 /* paste a whole route. A tag on a stop says how you ARRIVED there —
    "Paris → Versailles (train) → Paris (train)" rides the train both
    ways — so the tag sets the previous stop's travel-to-next mode.
    Tags: (plane) (train) (bus) (car) (ferry). A stop may also be an
    airport code (JFK, DMK) or carry one — "Bangkok (DMK)" — and then
-   counts as that airport, not just its city. */
-/** @param {string} raw @returns {{found:Array<Object>,missing:Array<string>,parts:Array<string>}} */
+   counts as that airport, not just its city. Any other place name
+   works too, qualified when it needs it: "Springfield, Illinois",
+   "Paris (Texas)", "Obernai, France". Stops the curated list doesn't
+   know are geocoded (resolvePasteEntries) before anything is applied,
+   in their original position. */
+/* Words that qualify the previous comma token instead of naming the
+   next stop: countries, US states, and regions seen this session. */
+var QUALIFIER_WORDS={};
+CITIES.forEach(function(c){ QUALIFIER_WORDS[normPlaceName(c[1])]=1; });
+("alabama alaska arizona arkansas california colorado connecticut delaware florida georgia "
++"hawaii idaho illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts "
++"michigan minnesota mississippi missouri montana nebraska nevada new hampshire new jersey "
++"new mexico new york north carolina north dakota ohio oklahoma oregon pennsylvania "
++"rhode island south carolina south dakota tennessee texas utah vermont virginia washington "
++"west virginia wisconsin wyoming district of columbia dc al ak az ar ca co ct de fl ga hi "
++"id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm ny nc nd oh ok or pa ri sc sd "
++"tn tx ut vt va wa wv wi wy england scotland wales").split(" ")
+ .forEach(function(w){ QUALIFIER_WORDS[w]=1; });
+delete QUALIFIER_WORDS.la; /* LA means Los Angeles here, not Louisiana */
+function isQualifierToken(token){
+  var raw=String(token||"").replace(/\([^)]*\)/g," ").trim();
+  var t=normPlaceName(raw);
+  /* Two-letter state codes only count in caps ("Austin, TX"), so
+     ordinary words that share the letters never swallow a stop. */
+  if(t.length===2&&t!=="dc"&&raw!==raw.toUpperCase()) return false;
+  if(QUALIFIER_WORDS[t]) return true;
+  return knownPlaces.some(function(c){ return c[5]&&normPlaceName(c[5])===t; });
+}
+function splitPasteParts(raw){
+  var parts=[];
+  String(raw||"").split(/\s*(?:->|→|=>|>|;|\||\n)\s*/).forEach(function(chunk){
+    chunk=chunk.trim(); if(!chunk) return;
+    if(chunk.indexOf(",")<0){ parts.push(chunk); return; }
+    /* Commas separate stops ("Paris, Rome, Tokyo") but also qualify
+       them ("Springfield, Illinois, Chicago"): merge a token with the
+       next when the next reads as a state/country/region, or when
+       neither side is a known place on its own. Two known cities
+       never merge. */
+    var tokens=chunk.split(/\s*,\s*/).map(function(x){ return x.trim(); }).filter(Boolean);
+    for(var i=0;i<tokens.length;i++){
+      var next=tokens[i+1];
+      if(next&&(isQualifierToken(next)
+          ||findCity(tokens[i]+", "+next.replace(/\([^)]*\)/g," ").trim())
+          ||(!findCity(tokens[i].replace(/\([^)]*\)/g," ").trim())
+             &&!findCity(next.replace(/\([^)]*\)/g," ").trim())))){
+        parts.push(tokens[i]+", "+next); i++;
+      } else parts.push(tokens[i]);
+    }
+  });
+  return parts;
+}
+/** @param {string} raw @returns {{found:Array<Object>,missing:Array<string>,parts:Array<string>,entries:Array<Object>}} */
 function parsePasteRoute(raw){
-  var parts=String(raw||"").split(/\s*(?:->|→|=>|>|,|;|\||\n)\s*/)
-    .map(function(x){ return x.trim(); }).filter(Boolean);
+  var parts=splitPasteParts(raw);
   var TAG_MODES={ plane:"plane",flight:"plane",train:"train",rail:"train",
                   bus:"bus",coach:"bus",car:"car",ferry:"ferry",boat:"ferry" };
-  var found=[], missing=[];
-  parts.forEach(function(part){
-    var mode=null, codeTag="", text=part;
+  var found=[], missing=[], entries=[];
+  parts.forEach(function(part,index){
+    var mode=null, codeTag="", qualifier="", text=part;
     text=text.replace(/\(([^)]*)\)/g,function(whole,inner){
       var word=inner.trim().toLowerCase();
       if(TAG_MODES[word]){ mode=TAG_MODES[word]; return " "; }
       var up=inner.trim().toUpperCase();
       if(/^[A-Z]{3}$/.test(up)&&CODES[up]){ codeTag=up; return " "; }
-      return whole; /* other parentheticals stay for the fallback below */
+      if(!qualifier&&/^[A-Za-zÀ-ÿ' .-]+$/.test(inner.trim())) qualifier=inner.trim();
+      return " ";
     }).replace(/\s+/g," ").trim();
-    var c=findCity(text);
+    var query=qualifier?text+", "+qualifier:text;
+    var c=findCity(query);
     if(!c&&codeTag) c=findCity(codeTag);
-    if(!c) c=findCity(text.replace(/\s*\(.*\)\s*$/,""));
+    var entry={ index:index,part:part,query:query,city:c,mode:mode,codeTag:codeTag,
+                code:c?airportCodeForQuery(text,c)||validAirportCode(codeTag,c[0]):"" };
+    entries.push(entry);
     if(!c){ missing.push(part); return; }
-    found.push({ city:c, mode:mode,
-                 code:airportCodeForQuery(text,c)||validAirportCode(codeTag,c[0]) });
+    found.push({ city:c,mode:mode,code:entry.code,index:index });
   });
-  return { found:found, missing:missing, parts:parts };
+  return { found:found,missing:missing,parts:parts,entries:entries };
+}
+/* Geocode the pasted stops the curated list didn't know, keeping
+   order, modes and airport tags. Small concurrency pool for Photon;
+   the Nominatim fallback inside geocodePlaces stays serialized.
+   Ambiguous names bias toward the previous stop in the route. */
+function resolvePasteEntries(entries){
+  var todo=entries.filter(function(e){ return !e.city; });
+  var cursor=0;
+  function biasFor(entry){
+    for(var i=entry.index-1;i>=0;i--)
+      if(entries[i]&&entries[i].city)
+        return { lat:entries[i].city[3],lng:entries[i].city[4] };
+    return lastStopBias();
+  }
+  function worker(){
+    if(cursor>=todo.length) return Promise.resolve();
+    var entry=todo[cursor++];
+    return geocodePlaces(entry.query,biasFor(entry),true)
+      .then(function(results){
+        if(results.length){
+          entry.city=results[0];
+          entry.code=validAirportCode(entry.codeTag,results[0][0]);
+        }
+      })
+      .then(worker,worker);
+  }
+  return Promise.all([worker(),worker(),worker()]).then(function(){
+    return {
+      found:entries.filter(function(e){ return e.city; })
+        .map(function(e){ return { city:e.city,mode:e.mode,code:e.code,index:e.index }; }),
+      missing:entries.filter(function(e){ return !e.city; })
+        .map(function(e){ return e.part; })
+    };
+  });
 }
 /* Is the current route still an untouched example (demo or gallery
    preset)? Any edit — a photo, a date change, an added/removed stop —
@@ -3032,27 +3383,42 @@ function applyPaste(found,missing,replace){
   var hint=document.getElementById("pasteHint");
   hint.textContent=(replace?"Replaced the example route with ":"Added ")
     +found.length+" stop"+(found.length===1?"":"s")+" · "+stats().places+" places."
-    +(missing.length?" Couldn't find: "+missing.join(", ")+" — add those by coordinates below."
+    +(missing.length?" Couldn't find: "+missing.join(", ")+" — check the spelling, add a state or country, or add those by coordinates below."
                     :" Now drop a photo on each one ✈");
   toast((replace?"Your route is in — ":"Added ")+found.length+" stop"+(found.length===1?"":"s")+" ✈");
 }
+var pasteBusy=false;
 document.getElementById("pasteBtn").addEventListener("click",function(){
+  if(pasteBusy) return;
   var parsed=parsePasteRoute(document.getElementById("pasteInput").value);
-  var found=parsed.found, missing=parsed.missing;
   if(!parsed.parts.length){ toast("Paste a route first — e.g. Paris → Versailles (train) → Paris (train)"); return; }
-  if(!found.length){
-    document.getElementById("pasteHint").textContent="Couldn't find: "+missing.join(", ")+" — add those by coordinates below.";
-    toast("No matches in that list");
-    return;
+  var btn=this, label=btn.textContent;
+  function proceed(found,missing){
+    if(!found.length){
+      document.getElementById("pasteHint").textContent="Couldn't find: "+missing.join(", ")
+        +" — check the spelling, add a state or country (e.g. Springfield, Illinois), or add those by coordinates below.";
+      toast("No matches in that list");
+      return;
+    }
+    if(!state.stops.length||isExampleRoute()){ applyPaste(found,missing,state.stops.length>0); return; }
+    /* The user's own route: never append or replace without asking. */
+    pendingPaste={ found:found, missing:missing };
+    document.getElementById("pasteConfirmText").textContent=
+      "You already have a route with "+state.stops.length+" stop"+(state.stops.length===1?"":"s")
+      +". Replace it with these "+found.length+" pasted stop"+(found.length===1?"":"s")
+      +", or add them to the end? Undo can bring the old route back either way.";
+    document.getElementById("pasteConfirm").classList.add("on");
   }
-  if(!state.stops.length||isExampleRoute()){ applyPaste(found,missing,state.stops.length>0); return; }
-  /* The user's own route: never append or replace without asking. */
-  pendingPaste={ found:found, missing:missing };
-  document.getElementById("pasteConfirmText").textContent=
-    "You already have a route with "+state.stops.length+" stop"+(state.stops.length===1?"":"s")
-    +". Replace it with these "+found.length+" pasted stop"+(found.length===1?"":"s")
-    +", or add them to the end? Undo can bring the old route back either way.";
-  document.getElementById("pasteConfirm").classList.add("on");
+  if(!parsed.missing.length){ proceed(parsed.found,parsed.missing); return; }
+  /* Places beyond the curated list: look them up, then proceed with
+     the full route in its original order. */
+  pasteBusy=true; btn.disabled=true; btn.textContent="Looking up places…";
+  document.getElementById("pasteHint").textContent=
+    "Looking up "+parsed.missing.length+" place"+(parsed.missing.length===1?"":"s")+"…";
+  resolvePasteEntries(parsed.entries).then(function(resolved){
+    pasteBusy=false; btn.disabled=false; btn.textContent=label;
+    proceed(resolved.found,resolved.missing);
+  });
 });
 document.getElementById("pasteReplaceBtn").addEventListener("click",function(){
   if(pendingPaste) applyPaste(pendingPaste.found,pendingPaste.missing,true);
@@ -3369,7 +3735,7 @@ function serializeRoute(){
         return { id:isUuid(ph.id)?ph.id:newUuid(), name:ph.name||"",
                  fx:ph.fx==null?0.5:ph.fx, fy:ph.fy==null?0.5:ph.fy };
       });
-      return { id:s.id, placeId:s.placeId||null, code:s.code||"", name:s.name,displayName:s.displayName||"",country:s.country,flag:s.flag,
+      return { id:s.id, placeId:s.placeId||null, code:s.code||"", name:s.name,displayName:s.displayName||"",country:s.country,region:s.region||"",flag:s.flag,
                lat:s.lat,lng:s.lng,date:s.date||"",endDate:s.endDate||"",mode:s.mode,
                fx:s.fx,fy:s.fy,photos:photos };
     }) };
@@ -3435,6 +3801,7 @@ function applyRouteData(data){
       var stop=makeStop([cleanText(s.name,60),cleanText(s.country,60),flag,+s.lat,+s.lng],
         /^\d{4}-\d{2}-\d{2}$/.test(s.date||"")?s.date:"",MODES[s.mode]?s.mode:"plane",s.code);
       stop.displayName=cleanText(s.displayName,40).trim();
+      stop.region=cleanText(s.region,60).trim();
       /* Stable identity: keep a valid incoming stop UUID (share links,
          saved trips), mint one for legacy payloads, and never let two
          stops in one trip share an ID. placeId must be a real dataset
@@ -3954,7 +4321,7 @@ function showImportPreview(stops,sourceLabel){
   var box=document.getElementById("importPreview");
   pendingImport=stops.length?stops:null;
   if(!stops.length){
-    box.innerHTML='<b>No stops found.</b> <span style="font-weight:600;color:var(--muted)">Try text with airport codes (JFK → CDG) or city names we know, or an .ics with flight events.</span>';
+    box.innerHTML='<b>No stops found.</b> <span style="font-weight:600;color:var(--muted)">Try text with airport codes (JFK → CDG) or city names, or an .ics with flight events. Small towns work in “Add a stop” and route paste above.</span>';
     box.classList.add("on"); return;
   }
   box.innerHTML='<b>Found '+stops.length+' stop'+(stops.length>1?"s":"")+'</b> <span style="color:var(--muted);font-weight:600">from '+esc(sourceLabel)+' — check them before importing:</span>'
@@ -4354,6 +4721,7 @@ window.Wanderloop={
   cloudRetryDelay:cloudRetryDelay,cloudQueueUpsert:cloudQueueUpsert,
   cloudQueueSize:function(){ return cloudQueue.length; },
   places:PLACES,placeIdForCity:placeIdForCity,newUuid:newUuid,isUuid:isUuid,
+  findCity:findCity,geocodePlaces:geocodePlaces,searchCities:searchCities,
   eventLog:readEventLog,normalizeLibraryData:normalizeLibraryData,
   accounts:{ configured:accountsConfigured,ratePlace:ratePlace,myRatings:myRatings }
 };
