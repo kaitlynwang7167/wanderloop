@@ -494,12 +494,14 @@ var PASTELS = ["#FFD1DC","#CDEFFF","#FFF1C9","#D8F5DF","#E6DEFF","#FFC9D6"];
 
 /* ============================== STATE ============================== */
 var THEMES = {
-  /* Default film map matches the personal cut: strong powder-blue
-     ocean (#6FBFFF) in the canvas, clean white land with a fine navy
-     coastline, navy route. The editor chrome (bg/deep) stays a touch
-     softer so controls keep their contrast. */
-  blue:  { label:"Baby blue", bg:"#A9D9F7", canvasBg:"#6FBFFF", deep:"#4AA8F0", ink:"#13294B", soft:"#3D5A80", muted:"#5B7A99",
-           accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#C9E2F4", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE", landStroke:"rgba(19,41,75,0.50)", landFill:"#FFFFFF" },
+  /* Default film map is the personal cut's exact baby-blue palette:
+     ocean gradient #B2DBF7 (top) -> #D9EEFB (bottom), land #F0F7FF
+     edged in #3A84C6, indigo route #1C5CB4, ink navy #183054 and a
+     #D9EEFB panel. Editor chrome reuses the same blues. */
+  blue:  { label:"Baby blue", bg:"#D9EEFB", canvasBg:"#B2DBF7", canvasBg2:"#D9EEFB", deep:"#3A84C6", ink:"#183054", soft:"#3D5A80", muted:"#466A8C",
+           accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#B2DBF7", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE",
+           landStroke:"#3A84C6", landFill:"#F0F7FF", route:"#1C5CB4", routeRGB:"28,92,180", globeEdgeRGB:"58,132,198",
+           cardFill:"#D9EEFB", cardStroke:"rgba(58,132,198,0.45)", track:"#F0F7FF", paperInk:"#183054" },
   peach: { label:"Pastel pink", bg:"#FFD3E0", deep:"#FFB3C8", ink:"#4A2430", soft:"#8A5565", muted:"#A97A88",
            accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#FFD1DC", bg1:"#FFF3F7", bg2:"#FFF7F9", tint:"#FFE6ED", tint2:"#FFF0F4", landStroke:"rgba(214,92,134,0.90)" },
   mint:  { label:"Mint", bg:"#B4E6C8", deep:"#84D3A6", ink:"#123B2A", soft:"#2F6B4F", muted:"#5C8A72",
@@ -519,10 +521,10 @@ var THEMES = {
   dark:  { label:"Dark map", canvasOnly:true, bg:"#10233D", deep:"#1D3A5F", ink:"#F2F7FD", soft:"#B9CFE8", muted:"#8FA9C4",
            accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#2A4A73", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE",
            landStroke:"rgba(255,158,187,0.85)", landFill:"#2E5484", globeEdgeRGB:"185,207,232", routeRGB:"242,247,253",
-           cardFill:"rgba(16,35,61,0.95)", track:"#2A4A73", pillBg:"#FF9EBB", pillText:"#13294B" },
-  dotted:{ label:"Dotted world", canvasOnly:true, bg:"#C4E2F6", deep:"#A9D9F7", ink:"#13294B", soft:"#3D5A80", muted:"#5B7A99",
+           cardFill:"rgba(16,35,61,0.95)", track:"#2A4A73", pillBg:"#FF9EBB", pillText:"#183054" },
+  dotted:{ label:"Dotted world", canvasOnly:true, bg:"#C4E2F6", deep:"#A9D9F7", ink:"#183054", soft:"#3D5A80", muted:"#5B7A99",
            accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#C9E2F4", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE",
-           landStroke:"rgba(19,41,75,0.55)", landFill:"dotted", globeEdgeRGB:"61,90,128", routeRGB:"19,41,75" }
+           landStroke:"rgba(24,48,84,0.55)", landFill:"dotted", globeEdgeRGB:"61,90,128", routeRGB:"24,48,84" }
 };
 var state = {
   /* speed = preview playback speed; exportSpeed = speed the downloaded
@@ -764,11 +766,26 @@ function refreshTimeline(){ timeline = buildTimeline(); if(state.time>timeline.t
 var canvas = document.getElementById("stage");
 var ctx = canvas.getContext("2d");
 var W=540,H=960;
-var NAVY="#13294B", PEACH="#FFD1DC", PEACHD="#FF9EBB", BLUE="#6FBFFF",
-    SOFT="#3D5A80", MUTEDC="#5B7A99", LAND_STROKE="rgba(19,41,75,0.50)",
-    LAND_FILL="#FFFFFF", GLOBE_EDGE_RGB="61,90,128", ROUTE_RGB="19,41,75",
-    CARD_FILL="rgba(255,255,255,0.96)", TRACK_COL="#E3F0FA",
-    PILL_BG="#13294B", PILL_TEXT="#FFFFFF", dotPattern=null;
+var NAVY="#183054", PEACH="#FFD1DC", PEACHD="#FF9EBB", BLUE="#B2DBF7", BLUE2="#D9EEFB",
+    SOFT="#3D5A80", MUTEDC="#466A8C", LAND_STROKE="#3A84C6",
+    LAND_FILL="#F0F7FF", GLOBE_EDGE_RGB="58,132,198", ROUTE_RGB="28,92,180", ROUTE_COL="#1C5CB4",
+    CARD_FILL="#D9EEFB", CARD_STROKE="rgba(58,132,198,0.45)", TRACK_COL="#F0F7FF", PAPER_INK="#183054",
+    PILL_BG="#183054", PILL_TEXT="#FFFFFF", dotPattern=null;
+/* Ocean paint: the personal cut's vertical baby-blue gradient
+   (#B2DBF7 at the top easing to #D9EEFB at the bottom). Cached per
+   colour pair + frame height; a custom map colour collapses BLUE2
+   onto BLUE, so the gradient becomes that solid colour. */
+var oceanGrad=null, oceanGradKey="";
+function oceanPaint(){
+  var key=BLUE+"|"+BLUE2+"|"+H;
+  if(oceanGradKey!==key){
+    oceanGrad=ctx.createLinearGradient(0,0,0,H);
+    oceanGrad.addColorStop(0,BLUE.charAt(0)==="#"?BLUE:"#B2DBF7");
+    oceanGrad.addColorStop(1,BLUE2.charAt(0)==="#"?BLUE2:"#D9EEFB");
+    oceanGradKey=key;
+  }
+  return oceanGrad;
+}
 var canvasScale=1; /* >1 only while exporting / saving a poster at higher resolution */
 var exportingFrame=false; /* true while capturing a poster frame (recording covers video/GIF) */
 function setCanvasScale(scale){
@@ -986,16 +1003,16 @@ function project(lat,lng,cam,alt){
            y: H*0.45 - (lat-cam.lat)*scale*cam.tilt, visible:true, cosc:1 };
 }
 function drawGlobe(cam){
-  ctx.fillStyle=BLUE; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle=oceanPaint(); ctx.fillRect(0,0,W,H);
   var R=globeRadius(cam), cx=W/2, cy=H*0.45;
   /* sphere body + soft limb shading */
   var grad=ctx.createRadialGradient(cx-R*0.35,cy-R*0.4,R*0.1,cx,cy,R);
   grad.addColorStop(0,"rgba(255,255,255,0.55)");
   grad.addColorStop(0.55,"rgba(255,255,255,0.08)");
-  grad.addColorStop(1,"rgba(19,41,75,0.20)");
+  grad.addColorStop(1,"rgba(24,48,84,0.20)");
   ctx.save();
   ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.clip();
-  ctx.fillStyle=BLUE; ctx.fillRect(cx-R,cy-R,R*2,R*2);
+  ctx.fillStyle=oceanPaint(); ctx.fillRect(cx-R,cy-R,R*2,R*2);
   /* land: subdivide edges so coastlines hug the limb, fill visible runs */
   LAND.forEach(function(poly){
     var pts=[];
@@ -1021,7 +1038,7 @@ function drawGlobe(cam){
 function drawMap(cam){
   if(state.mapMode==="globe"){ drawGlobe(cam); return; }
   var scale=(W/360)*cam.zoom;
-  ctx.fillStyle=BLUE; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle=oceanPaint(); ctx.fillRect(0,0,W,H);
   /* land */
   var viewHalfLng=190/cam.zoom, viewHalfLat=400/cam.zoom;
   LAND.forEach(function(poly,ri){
@@ -1049,7 +1066,7 @@ function drawMap(cam){
         if(!dotPattern){
           var pc=document.createElement("canvas"); pc.width=pc.height=13;
           var pg=pc.getContext("2d");
-          pg.fillStyle="rgba(19,41,75,0.85)";
+          pg.fillStyle="rgba(24,48,84,0.85)";
           pg.beginPath(); pg.arc(6.5,6.5,3.1,0,7); pg.fill();
           dotPattern=ctx.createPattern(pc,"repeat");
         }
@@ -1131,16 +1148,16 @@ function drawRoute(seg,p,cam,occluders){
   var stops=state.stops;
   function strokeArc(a,b,upto,alpha){
     if(alpha<=0.01||upto<=0) return;
-    /* Clean navy route like the personal cut: a soft white casing
-       under a navy core, so the line reads on both the strong blue
-       ocean and white land without getting heavy. */
+    /* Indigo route like the personal cut (#1C5CB4 on baby blue): a
+       soft white casing under the indigo core, so the line reads on
+       both the pale ocean and the near-white land. */
     ctx.save(); ctx.lineCap="round"; ctx.lineJoin="round";
     ctx.globalAlpha=clamp(alpha,0,1)*0.38;
     ctx.beginPath(); traceArc(a,b,cam,upto);
     ctx.strokeStyle="#FFFFFF"; ctx.lineWidth=9; ctx.stroke();
     ctx.globalAlpha=clamp(alpha,0,1);
     ctx.beginPath(); traceArc(a,b,cam,upto);
-    ctx.strokeStyle=NAVY; ctx.lineWidth=5; ctx.stroke();
+    ctx.strokeStyle=ROUTE_COL; ctx.lineWidth=5; ctx.stroke();
     ctx.restore();
   }
   /* One clean arc at a time — no dotted history. The arc draws on
@@ -1257,7 +1274,7 @@ function drawRoute(seg,p,cam,occluders){
       ctx.save(); ctx.globalAlpha=L.alpha;
       ctx.font=canvasFont(800,L.size);
       ctx.textAlign="center";
-      ctx.lineWidth=4; ctx.strokeStyle=hexA(BLUE.charAt(0)==="#"?BLUE:"#6FBFFF",0.92);
+      ctx.lineWidth=4; ctx.strokeStyle=hexA(BLUE2.charAt(0)==="#"?BLUE2:"#D9EEFB",0.92);
       ctx.strokeText(L.label,cx,cy);
       ctx.fillStyle=NAVY; ctx.fillText(L.label,cx,cy);
       ctx.restore();
@@ -1276,7 +1293,7 @@ function drawVehicle(head,mode,alpha){
   var vScale=0.88+0.24*lift;
   ctx.beginPath();
   ctx.ellipse(head.x,head.y+22+10*lift,18-5*lift,6-1.5*lift,0,0,7);
-  ctx.fillStyle="rgba(19,41,75,"+(0.18-0.07*lift)+")"; ctx.fill();
+  ctx.fillStyle="rgba(24,48,84,"+(0.18-0.07*lift)+")"; ctx.fill();
   if(mode==="plane"){
     ctx.translate(head.x,head.y); ctx.rotate(ang+Math.PI/2); ctx.scale(1.6*vScale,1.6*vScale);
     ctx.beginPath();
@@ -1285,11 +1302,11 @@ function drawVehicle(head,mode,alpha){
     ctx.lineTo(-7,20); ctx.lineTo(-7,17.5); ctx.lineTo(-3.5,14); ctx.lineTo(-3.5,9.5);
     ctx.lineTo(-15,13); ctx.lineTo(-15,9); ctx.lineTo(-3.5,1); ctx.quadraticCurveTo(-3.5,-8,0,-17);
     ctx.closePath();
-    ctx.fillStyle="#fff"; ctx.fill(); ctx.lineWidth=1.6; ctx.strokeStyle="#13294B"; ctx.stroke();
+    ctx.fillStyle="#fff"; ctx.fill(); ctx.lineWidth=1.6; ctx.strokeStyle=PAPER_INK; ctx.stroke();
     ctx.beginPath(); ctx.arc(0,-9,2.6,0,7); ctx.fillStyle=PEACHD; ctx.fill();
   } else {
     ctx.beginPath(); ctx.arc(head.x,head.y,24*vScale,0,7);
-    ctx.fillStyle="#fff"; ctx.fill(); ctx.lineWidth=2.6; ctx.strokeStyle="#13294B"; ctx.stroke();
+    ctx.fillStyle="#fff"; ctx.fill(); ctx.lineWidth=2.6; ctx.strokeStyle=PAPER_INK; ctx.stroke();
     ctx.font=Math.round(27*vScale)+"px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
     ctx.fillText(MODES[mode]||"✈️",head.x,head.y+1); ctx.textBaseline="alphabetic";
   }
@@ -1446,9 +1463,9 @@ function drawPolaroid(stop,cam,anim,geom){
   ctx.globalAlpha=clamp(anim.alpha,0,1);
   ctx.translate(pt.x,pt.y); ctx.rotate(anim.rot); ctx.scale(anim.scale,anim.scale);
   ctx.translate(ox*cosF+oy*sinF,-ox*sinF+oy*cosF);
-  ctx.fillStyle="rgba(19,41,75,0.10)";
+  ctx.fillStyle="rgba(24,48,84,0.10)";
   roundRect(-pw/2-3,-ph/2+9,pw+6,ph,12); ctx.fill();
-  ctx.fillStyle="rgba(19,41,75,0.16)";
+  ctx.fillStyle="rgba(24,48,84,0.16)";
   roundRect(-pw/2,-ph/2+6,pw,ph,10); ctx.fill();
   ctx.fillStyle="#fff"; roundRect(-pw/2,-ph/2,pw,ph,10); ctx.fill();
   var ix=-pw/2+pad, iy=-ph/2+pad;
@@ -1470,9 +1487,9 @@ function drawPolaroid(stop,cam,anim,geom){
   } else {
     ctx.fillStyle=PASTELS[stopHash(stop)%PASTELS.length]; ctx.fillRect(ix,iy,iw,ih);
     ctx.font="900 96px Montserrat, sans-serif"; ctx.textAlign="center";
-    ctx.fillStyle="rgba(19,41,75,0.75)";
+    ctx.fillStyle="rgba(24,48,84,0.75)";
     ctx.fillText(stopLabel(stop).charAt(0).toUpperCase(),0,iy+ih/2+10);
-    ctx.font="700 15px Montserrat, sans-serif"; ctx.fillStyle="rgba(19,41,75,0.55)";
+    ctx.font="700 15px Montserrat, sans-serif"; ctx.fillStyle="rgba(24,48,84,0.55)";
     ctx.fillText("add your photo ✦",0,iy+ih/2+46);
   }
   ctx.restore();
@@ -1488,7 +1505,7 @@ function drawPolaroid(stop,cam,anim,geom){
   while(cw.flag+capGap+cw.text>pw-36&&capSize>15){ capSize-=1.5; cw=capWidths(); }
   var capTotal=cw.flag+capGap+cw.text, capX=-capTotal/2;
   var capY=ph/2-(captionH+pad)/2+1; /* centre of the strip below the photo */
-  ctx.textAlign="left"; ctx.textBaseline="middle"; ctx.fillStyle="#13294B";
+  ctx.textAlign="left"; ctx.textBaseline="middle"; ctx.fillStyle=PAPER_INK;
   if(capFlag) ctx.fillText(capFlag,capX,capY);
   ctx.fillText(capText,capX+cw.flag+capGap,capY);
   ctx.textBaseline="alphabetic";
@@ -1544,9 +1561,12 @@ function drawChrome(seg,p){
   var cardH=bottomCardH(), cardX=18, cardW=state.aspect==="9:16"?W-104:W-36;
   var cardY=H-bottomSafePx()-cardH+(1-cardAlpha)*14;
   ctx.save(); ctx.globalAlpha=cardAlpha;
-  ctx.fillStyle="rgba(19,41,75,0.12)";
+  ctx.fillStyle="rgba(24,48,84,0.12)";
   roundRect(cardX-2,cardY+7,cardW+4,cardH,24); ctx.fill();
   ctx.fillStyle=CARD_FILL; roundRect(cardX,cardY,cardW,cardH,22); ctx.fill();
+  /* The baby-blue panel (#D9EEFB) matches the ocean's bottom stop, so
+     a fine land-edge outline keeps it defined against the map. */
+  ctx.strokeStyle=CARD_STROKE; ctx.lineWidth=1.5; roundRect(cardX,cardY,cardW,cardH,22); ctx.stroke();
   function cardText(inf,alpha){
     if(alpha<=0.01) return;
     var a=inf.a, b=inf.b;
@@ -1585,10 +1605,10 @@ function drawTitleCard(seg,p){
   ctx.textAlign="center";
   var cy=H*0.40;
   ctx.font="800 17px Montserrat, sans-serif";
-  var eyebrow=isIntro?"✈  LET'S FLY  ✈":"✈  THAT'S A WRAP  ✈";
+  var eyebrow=isIntro?"✈  LET'S TRAVEL  ✈":"✈  THAT'S A WRAP  ✈";
   var ew=ctx.measureText(eyebrow).width;
   ctx.fillStyle=PEACH; roundRect(W/2-ew/2-16,cy-122,ew+32,36,18); ctx.fill();
-  ctx.fillStyle="#13294B"; ctx.fillText(eyebrow,W/2,cy-98);
+  ctx.fillStyle=PAPER_INK; ctx.fillText(eyebrow,W/2,cy-98);
   ctx.fillStyle=NAVY; ctx.font=canvasFont(900,92);
   ctx.fillText(state.year||"2026",W/2,cy-8);
   ctx.font=canvasFont(900,40);
@@ -1602,6 +1622,7 @@ function drawTitleCard(seg,p){
   items.forEach(function(it,i){
     var x=x0+i*(bw+gap);
     ctx.fillStyle=CARD_FILL; roundRect(x,y0,bw,84,16); ctx.fill();
+    ctx.strokeStyle=CARD_STROKE; ctx.lineWidth=1.5; roundRect(x,y0,bw,84,16); ctx.stroke();
     ctx.fillStyle=NAVY; ctx.font="900 27px Montserrat, sans-serif";
     ctx.fillText(String(it[0]),x+bw/2,y0+40);
     ctx.font="800 10.5px Montserrat, sans-serif"; ctx.fillStyle=MUTEDC;
@@ -3018,13 +3039,18 @@ function applyTheme(key){
   root.setProperty("--line",page.line); root.setProperty("--muted",page.muted);
   root.setProperty("--bg1",page.bg1); root.setProperty("--bg2",page.bg2);
   root.setProperty("--tint",page.tint); root.setProperty("--tint2",page.tint2);
-  BLUE=t.canvasBg||t.bg; NAVY=t.ink; SOFT=t.soft; MUTEDC=t.muted;
+  BLUE=t.canvasBg||t.bg; BLUE2=t.canvasBg2||BLUE; NAVY=t.ink; SOFT=t.soft; MUTEDC=t.muted;
   PEACH=t.accent; PEACHD=t.accentDeep; LAND_STROKE=t.landStroke;
   LAND_FILL=t.landFill||"#FFFFFF"; GLOBE_EDGE_RGB=t.globeEdgeRGB||"61,90,128";
-  ROUTE_RGB=t.routeRGB||"19,41,75"; CARD_FILL=t.cardFill||"rgba(255,255,255,0.96)";
+  ROUTE_RGB=t.routeRGB||"19,41,75"; ROUTE_COL=t.route||t.ink;
+  CARD_FILL=t.cardFill||"rgba(255,255,255,0.96)"; CARD_STROKE=t.cardStroke||"rgba(24,48,84,0.08)";
+  PAPER_INK=t.paperInk||"#13294B";
   TRACK_COL=t.track||"#E3F0FA"; PILL_BG=t.pillBg||t.ink; PILL_TEXT=t.pillText||"#FFFFFF";
+  /* The old strong powder blue is retired: a saved custom map colour
+     of exactly that shade falls back to the baby-blue gradient. */
+  if(/^#6fbfff$/i.test(state.bgColor||"")) state.bgColor="";
   /* custom colour overrides (text / accent / map background) */
-  if(state.bgColor) BLUE=state.bgColor;
+  if(state.bgColor){ BLUE=state.bgColor; BLUE2=state.bgColor; }
   if(state.accentColor){ PEACHD=state.accentColor; PEACH=mixHex(state.accentColor,"#FFFFFF",0.55);
     root.setProperty("--peach-deep",state.accentColor); }
   if(state.textColor){ NAVY=state.textColor; PILL_BG=state.textColor; }
@@ -3037,7 +3063,7 @@ function applyTheme(key){
 document.getElementById("themeSwatches").innerHTML=Object.keys(THEMES).map(function(k){
   var t=THEMES[k];
   return '<button class="swatch" data-theme="'+k+'" aria-pressed="'+(k===state.theme)+'">'
-    +'<i style="background:linear-gradient(135deg,'+(t.canvasBg||t.bg)+' 55%,'+t.accent+' 55%)"></i>'+t.label+'</button>';
+    +'<i style="background:linear-gradient(180deg,'+(t.canvasBg||t.bg)+' 0%,'+(t.canvasBg2||t.canvasBg||t.bg)+' 55%,'+t.accent+' 55%)"></i>'+t.label+'</button>';
 }).join("");
 document.getElementById("themeSwatches").addEventListener("click",function(e){
   var b=e.target.closest("[data-theme]"); if(!b) return;
@@ -4222,7 +4248,11 @@ function drawExamplePreview(cv,ex,t){
     if(minLat<-60){ maxLat+=-60-minLat; minLat=-60; }
   }
   function proj(lat,lng){ return [ (lng-minLng)/(maxLng-minLng)*w, h-(lat-minLat)/(maxLat-minLat)*h ]; }
-  g.fillStyle=theme.canvasBg||theme.bg; g.fillRect(0,0,w,h);
+  /* Same ocean as the film: baby-blue gradient for the default theme. */
+  var ocean=g.createLinearGradient(0,0,0,h);
+  ocean.addColorStop(0,theme.canvasBg||theme.bg);
+  ocean.addColorStop(1,theme.canvasBg2||theme.canvasBg||theme.bg);
+  g.fillStyle=ocean; g.fillRect(0,0,w,h);
   g.save(); g.beginPath(); g.rect(0,0,w,h); g.clip();
   if(typeof LAND!=="undefined") unwrappedLand().forEach(function(entry){
     [-360,0,360].forEach(function(off){
@@ -4232,7 +4262,7 @@ function drawExamplePreview(cv,ex,t){
       entry.pts.forEach(function(pt,j){ var xy=proj(pt[1],pt[0]+off);
         if(j===0)g.moveTo(xy[0],xy[1]); else g.lineTo(xy[0],xy[1]); });
       g.closePath();
-      g.fillStyle=theme.canvasOnly&&ex.theme==="dark"?"#1E3A5F":"rgba(255,255,255,0.9)"; g.fill();
+      g.fillStyle=theme.canvasOnly&&ex.theme==="dark"?"#1E3A5F":(theme.landFill&&theme.landFill!=="dotted"?theme.landFill:"rgba(255,255,255,0.9)"); g.fill();
       g.strokeStyle=theme.landStroke||"rgba(90,150,205,0.55)"; g.lineWidth=1.4; g.stroke();
     });
   });
@@ -4243,7 +4273,7 @@ function drawExamplePreview(cv,ex,t){
   for(var i=0;i<legs;i++){
     var c=ctrl(xy[i],xy[i+1]);
     g.beginPath(); g.moveTo(xy[i][0],xy[i][1]); g.quadraticCurveTo(c[0],c[1],xy[i+1][0],xy[i+1][1]);
-    g.strokeStyle=i<leg?theme.accentDeep:"rgba(19,41,75,0.35)";
+    g.strokeStyle=i<leg?(theme.route||theme.accentDeep):"rgba(24,48,84,0.35)";
     g.lineWidth=i<leg?4:2.5; g.setLineDash([2,7]); g.lineCap="round"; g.stroke(); g.setLineDash([]);
   }
   xy.forEach(function(p,i){
@@ -4258,7 +4288,7 @@ function drawExamplePreview(cv,ex,t){
     var pop=Math.min(1,(u-0.72)/0.2), dest=xy[leg+1];
     var pw=104*pop, ph=126*pop, px=Math.min(w-pw-10,Math.max(10,dest[0]-pw/2)), py=Math.max(12,dest[1]-ph-26);
     g.save(); g.translate(px+pw/2,py+ph/2); g.rotate(-0.05);
-    g.fillStyle="#fff"; g.shadowColor="rgba(19,41,75,0.3)"; g.shadowBlur=14;
+    g.fillStyle="#fff"; g.shadowColor="rgba(24,48,84,0.3)"; g.shadowBlur=14;
     g.fillRect(-pw/2,-ph/2,pw,ph); g.shadowBlur=0;
     g.fillStyle=theme.accent; g.fillRect(-pw/2+8,-ph/2+8,pw-16,ph-42);
     g.fillStyle=theme.ink; g.font="800 "+Math.max(10,15*pop)+"px Montserrat, sans-serif"; g.textAlign="center";
@@ -5042,7 +5072,7 @@ function drawQrToCanvas(canvasEl,text){
   canvasEl.width=dim; canvasEl.height=dim;
   var g=canvasEl.getContext("2d");
   g.fillStyle="#fff"; g.fillRect(0,0,dim,dim);
-  g.fillStyle="#13294B";
+  g.fillStyle="#183054";
   qr.modules.forEach(function(row,y){ row.forEach(function(dark,x){
     if(dark) g.fillRect((x+quiet)*scale,(y+quiet)*scale,scale,scale);
   }); });
@@ -5093,10 +5123,13 @@ document.getElementById("challengeBtn").addEventListener("click",function(){
   var st=stats(), c=document.createElement("canvas");
   c.width=1080; c.height=1350;
   var g=c.getContext("2d");
-  g.fillStyle=BLUE.charAt(0)==="#"?BLUE:"#D9EEFB"; g.fillRect(0,0,1080,1350);
+  var ocean=g.createLinearGradient(0,0,0,1350);
+  ocean.addColorStop(0,BLUE.charAt(0)==="#"?BLUE:"#B2DBF7");
+  ocean.addColorStop(1,BLUE2.charAt(0)==="#"?BLUE2:"#D9EEFB");
+  g.fillStyle=ocean; g.fillRect(0,0,1080,1350);
   g.textAlign="center";
   g.fillStyle=PEACH; roundRectOn(g,240,90,600,84,42); g.fill();
-  g.fillStyle="#13294B"; g.font="800 40px Montserrat, sans-serif";
+  g.fillStyle=PAPER_INK; g.font="800 40px Montserrat, sans-serif";
   g.fillText("✈ WANDERLOOP CHALLENGE ✈",540,145);
   g.fillStyle=NAVY; g.font="900 150px Montserrat, sans-serif";
   g.fillText(distValue(st.miles).toLocaleString(),540,380);
@@ -5122,7 +5155,7 @@ document.getElementById("challengeBtn").addEventListener("click",function(){
   if(qr){
     var qsize=150, cell=qsize/(qr.size+8), qx=540-qsize/2, qy=1170;
     g.fillStyle="#fff"; roundRectOn(g,qx-8,qy-8,qsize+16,qsize+16,16); g.fill();
-    g.fillStyle="#13294B";
+    g.fillStyle=PAPER_INK;
     qr.modules.forEach(function(row,y){ row.forEach(function(dark,x){
       if(dark) g.fillRect(qx+(x+4)*cell,qy+(y+4)*cell,cell+0.5,cell+0.5);
     }); });
