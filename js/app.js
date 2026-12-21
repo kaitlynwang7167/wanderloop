@@ -10,6 +10,18 @@ const SITE_URL = "https://kaitlynwang7167.github.io/wanderloop/";
 /* Ko-fi support page — drives the footer + post-export "Buy me a coffee"
    buttons (hrefs in the markup match this, so they work even before JS). */
 const KOFI_URL = "https://ko-fi.com/wanderloop";
+/* Optional accounts backend (the downloadable Cloudflare Worker + D1).
+   Set this to the deployed worker URL to turn sign-up/sync on for every
+   visitor; leave "" and the page stays local-only (visitors can still
+   paste their own backend URL in the Cloud account panel). Sign-up is
+   never required or pushed — the maker works fully without an account. */
+const ACCOUNTS_BACKEND_URL = "";
+/* Optional email-capture endpoint ("save my trips / get launch updates").
+   When set, the page POSTs {email,source,consent,consentAt} JSON here.
+   When empty, captures use the accounts backend's /waitlist route if one
+   is configured, and otherwise stay in this browser only. Emails are
+   NEVER sent to the anonymous metrics counter below. */
+const WAITLIST_ENDPOINT = "";
 function siteUrlIsPlaceholder(){ return false; }
 function githubRepoUrl(){
   try{
@@ -78,9 +90,18 @@ applySiteConfig();
    share_clicked, template_used, globe_used, challenge_created, qr_created,
    embed_copied, gallery_submitted, donate_clicked (props.source: "footer" or
    "export" — Ko-fi button clicks), plus client_error (sanitised, truncated
-   message only — see error monitoring below). NOTE: donate_clicked must be
-   added to the LIVE metrics worker's ALLOWED_EVENTS and redeployed, or the
-   worker will (correctly) drop it until then.
+   message only — see error monitoring below).
+   Baseline events for the future ratings/recs extension (counts only, no
+   IDs, emails, cities or routes ever): trip_created (first saved to the
+   library, props.stops), trip_saved (re-save), trip_loaded,
+   share_link_opened, email_captured (props.source + props.delivery),
+   account_created, account_signed_in, and place_rated (reserved — fired
+   only by the accounts client's ratePlace() once ratings launch).
+   NOTE: donate_clicked and the baseline events must be added to the LIVE
+   metrics worker's ALLOWED_EVENTS and redeployed, or the worker will
+   (correctly) drop them until then. A capped copy of the same sanitised
+   events is kept as an on-device event log (localStorage, delete-all
+   clears it) so baselines exist even before that redeploy.
    Nothing else is sent — no names, handles, cities, routes, dates, photos, or identifiers,
    so counts are event totals, not unique users. The body is sent as text/plain to avoid a
    CORS preflight; the server should still parse it as JSON, allowlist the event names above,
@@ -88,10 +109,45 @@ applySiteConfig();
 const METRICS_ENDPOINT = "https://travel-wrapped-metrics.kaitlynwang7167.workers.dev/event";
 var METRICS_EVENTS = { page_view:1, route_started:1, stop_added:1, photo_added:1, video_exported:1,
   share_clicked:1, template_used:1, globe_used:1, challenge_created:1, qr_created:1,
-  embed_copied:1, gallery_submitted:1, donate_clicked:1, client_error:1 };
+  embed_copied:1, gallery_submitted:1, donate_clicked:1, client_error:1,
+  trip_created:1, trip_saved:1, trip_loaded:1, share_link_opened:1,
+  email_captured:1, account_created:1, account_signed_in:1, place_rated:1 };
 var metricsRouteStarted = false;
+/* On-device event log: same allowlisted, sanitised events as the metrics
+   counter, capped at 200, so baseline funnel numbers exist locally even
+   if the worker allowlist lags. Props are filtered to short primitives
+   and identifier-ish keys (email/id/name/city/route/message) are dropped. */
+var EVENT_LOG_KEY = "twm-event-log-v1";
+function sanitizeEventProps(props){
+  var out={};
+  if(!props||typeof props!=="object") return out;
+  Object.keys(props).slice(0,8).forEach(function(k){
+    if(/email|token|password|name|city|route|message|id$/i.test(k)) return;
+    var v=props[k];
+    if(typeof v==="number"&&isFinite(v)) out[k]=v;
+    else if(typeof v==="boolean") out[k]=v;
+    else if(typeof v==="string") out[k]=v.slice(0,40);
+  });
+  return out;
+}
+function logEventLocal(event, props){
+  try{
+    var raw=JSON.parse(localStorage.getItem(EVENT_LOG_KEY)||"[]");
+    var log=Array.isArray(raw)?raw:[];
+    log.push({ event:event, at:Date.now(), props:sanitizeEventProps(props) });
+    localStorage.setItem(EVENT_LOG_KEY,JSON.stringify(log.slice(-200)));
+  }catch(e){ /* storage blocked/full: metrics must never break the page */ }
+}
+function readEventLog(){
+  try{
+    var raw=JSON.parse(localStorage.getItem(EVENT_LOG_KEY)||"[]");
+    return Array.isArray(raw)?raw:[];
+  }catch(e){ return []; }
+}
 function trackEvent(event, props){
-  if(!METRICS_ENDPOINT || !METRICS_EVENTS[event]) return;
+  if(!METRICS_EVENTS[event]) return;
+  logEventLocal(event, props);
+  if(!METRICS_ENDPOINT) return;
   try{
     var payload = JSON.stringify({ v:1, event:event, props:props || {} });
     if(navigator && typeof navigator.sendBeacon === "function"){
@@ -330,6 +386,79 @@ function findCity(query){
   var hits=CITIES.filter(function(c){ return norm(c[0]).indexOf(nq)===0; });
   return hits.length===1 ? hits[0] : null;
 }
+/* ============================== STABLE IDS + PLACES ==============================
+   Prep for ratings/recs later: every trip and stop gets a UUID that
+   survives saving, sharing and reloading, and every city in the dataset
+   gets a permanent placeId ("place:paris-france") so "Paris" is one
+   entity everyone can rate. PlaceIds are derived once from name+country
+   with frozen slug rules — never change the slug rules or a city's
+   name/country spelling without keeping its old placeId as an alias.
+   Custom (by-coordinates) stops have placeId:null until they are matched
+   to a dataset place; their name/lat/lng are preserved for that match. */
+function newUuid(){
+  try{
+    if(window.crypto&&typeof crypto.randomUUID==="function") return crypto.randomUUID();
+  }catch(e){}
+  var bytes=new Uint8Array(16);
+  try{ crypto.getRandomValues(bytes); }
+  catch(e){ for(var i=0;i<16;i++) bytes[i]=Math.floor(Math.random()*256); }
+  bytes[6]=(bytes[6]&15)|64; bytes[8]=(bytes[8]&63)|128;
+  var hex=""; bytes.forEach(function(b){ hex+=("0"+b.toString(16)).slice(-2); });
+  return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
+}
+function isUuid(v){
+  return typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+}
+/* Compact UUID for share links: 36 chars -> 22 base64url chars. */
+function uuidToCompact(uuid){
+  if(!isUuid(uuid)) return "";
+  var hex=uuid.replace(/-/g,""), bytes=new Uint8Array(16);
+  for(var i=0;i<16;i++) bytes[i]=parseInt(hex.slice(i*2,i*2+2),16);
+  var bin=""; bytes.forEach(function(b){ bin+=String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function compactToUuid(code){
+  if(typeof code!=="string"||!/^[A-Za-z0-9_-]{22}$/.test(code)) return "";
+  try{
+    var bin=atob(code.replace(/-/g,"+").replace(/_/g,"/")+"==");
+    if(bin.length!==16) return "";
+    var hex=""; for(var i=0;i<16;i++) hex+=("0"+bin.charCodeAt(i).toString(16)).slice(-2);
+    var uuid=hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
+    return isUuid(uuid)?uuid:"";
+  }catch(e){ return ""; }
+}
+function placeSlug(text){
+  return String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+}
+function placeIdForCity(c){ return "place:"+placeSlug(c[0])+"-"+placeSlug(c[1]); }
+var PLACES=CITIES.map(function(c){
+  return { placeId:placeIdForCity(c), name:c[0], country:c[1], flag:c[2], lat:c[3], lng:c[4] };
+});
+var PLACE_BY_ID={};
+PLACES.forEach(function(pl){ PLACE_BY_ID[pl.placeId]=pl; });
+/* Resolve a stop-like {name,country,lat,lng} to a dataset placeId, or
+   null for custom places. Exact name+country first, then name with
+   nearby coordinates (old share links / route files carry no placeId). */
+function placeIdForStopLike(name,country,lat,lng){
+  var direct="place:"+placeSlug(name)+"-"+placeSlug(country);
+  if(PLACE_BY_ID[direct]) return direct;
+  var nName=placeSlug(name);
+  for(var i=0;i<PLACES.length;i++){
+    var pl=PLACES[i];
+    if(placeSlug(pl.name)===nName&&isFinite(lat)&&isFinite(lng)
+      &&Math.abs(pl.lat-lat)<0.6&&Math.abs(pl.lng-lng)<0.6) return pl.placeId;
+  }
+  return null;
+}
+function validPlaceId(v){ return (typeof v==="string"&&PLACE_BY_ID[v])?v:null; }
+/* Deterministic small hash of a stop UUID (polaroid tilt / pastel pick,
+   replacing the old numeric-id modulo). */
+function stopHash(stop){
+  var id=String((stop&&stop.id)||""), h=0;
+  for(var i=0;i<id.length;i++) h=(h*31+id.charCodeAt(i))>>>0;
+  return h;
+}
 
 /* Real coastline geography: Natural Earth 110m land (via world-atlas),
    Douglas-Peucker simplified, quantized to 0.05°, delta + zigzag-varint
@@ -391,7 +520,10 @@ var THEMES = {
 };
 var state = {
   /* speed = preview playback speed; exportSpeed = speed the downloaded
-     video plays at. Independent on purpose; both default to a snappy 2x. */
+     video plays at. Independent on purpose; both default to a snappy 2x.
+     tripId is the current trip's stable UUID — it travels in autosave,
+     saved trips, route files and share links. */
+  tripId:newUuid(),
   year:"2026", title:"WANDERLOOP", name:"", speed:2, exportSpeed:2, loop:false,
   stops:[], time:0, playing:true, recording:false,
   theme:"blue", showCard:true, showLabels:true, showDates:false, units:"mi",
@@ -411,7 +543,7 @@ function toast(msg){
 /* ---- undo history (in-memory only; photos keep their in-browser references) ---- */
 var historyStack=[];
 function snapshot(){
-  return { year:state.year,title:state.title,name:state.name,speed:state.speed,exportSpeed:state.exportSpeed,
+  return { tripId:state.tripId,year:state.year,title:state.title,name:state.name,speed:state.speed,exportSpeed:state.exportSpeed,
     theme:state.theme,showCard:state.showCard,showLabels:state.showLabels,showDates:state.showDates,units:state.units,
     aspect:state.aspect,exportFormat:state.exportFormat,mapMode:state.mapMode,
     font:state.font,textColor:state.textColor,accentColor:state.accentColor,bgColor:state.bgColor,
@@ -425,6 +557,7 @@ function pushHistory(label){
   if(typeof renderHistoryPanel==="function") renderHistoryPanel();
 }
 function restoreSnapshot(snap){
+  if(isUuid(snap.tripId)) state.tripId=snap.tripId;
   state.year=snap.year; state.title=snap.title; state.name=snap.name; state.speed=snap.speed;
   state.exportSpeed=snap.exportSpeed||2;
   state.theme=snap.theme; state.showCard=snap.showCard; state.showLabels=snap.showLabels; state.showDates=!!snap.showDates; state.units=snap.units;
@@ -457,13 +590,23 @@ function undo(){
   restoreSnapshot(entry.snap||entry);
   toast("Undone ↩");
 }
-var uid = 1;
+/* Structured stop: {id:UUID, placeId, name, country, flag, lat, lng,
+   date, endDate, mode, photos:[{id,dataUrl,img,name,fx,fy}], photoMeta}.
+   Serialized form (serializeRoute) keeps id/placeId/dates and photo
+   metadata only — image data never leaves the device. */
+function makePhoto(p){
+  return { id:isUuid(p&&p.id)?p.id:newUuid(), dataUrl:p.dataUrl, img:p.img,
+           name:p.name||"", fx:p.fx==null?0.5:p.fx, fy:p.fy==null?0.5:p.fy };
+}
 function makeStop(cityArr, date, mode){
-  return { id:uid++, name:cityArr[0], country:cityArr[1], flag:cityArr[2],
-           lat:cityArr[3], lng:cityArr[4], date:date||"", mode:mode||"plane",
-           photo:null, photoImg:null, photoName:"", fx:0.5, fy:0.5, photos:[] };
+  return { id:newUuid(),
+           placeId:placeIdForStopLike(cityArr[0],cityArr[1],cityArr[3],cityArr[4]),
+           name:cityArr[0], country:cityArr[1], flag:cityArr[2],
+           lat:cityArr[3], lng:cityArr[4], date:date||"", endDate:"", mode:mode||"plane",
+           photo:null, photoImg:null, photoName:"", fx:0.5, fy:0.5, photos:[], photoMeta:[] };
 }
 function demoRoute(){
+  state.tripId=newUuid();
   var d = [
     ["New York","2026-01-03","plane"],["Reykjavík","2026-02-14","plane"],
     ["Paris","2026-03-08","train"],["Amsterdam","2026-03-15","train"],
@@ -866,7 +1009,7 @@ var POP_IN=0.85, POP_IN_LEAD=0.3, POP_OUT=0.55, POP_OUT_LEAD=0.12;
 function polaroidState(stop,index,t){
   var d=timeline.dwells&&timeline.dwells[index];
   if(!d) return null;
-  var sign=stop.id%2?-1:1, finalRot=sign*0.045;
+  var sign=stopHash(stop)%2?-1:1, finalRot=sign*0.045;
   var inStart=d.start-(index===0?0.12:POP_IN_LEAD);
   if(typeof beatShiftFor==="function") inStart+=beatShiftFor(index,d.start);
   var outStart=d.end-POP_OUT_LEAD, outEnd=outStart+POP_OUT;
@@ -920,7 +1063,7 @@ function drawPolaroid(stop,cam,anim){
       ctx.restore();
     });
   } else {
-    ctx.fillStyle=PASTELS[stop.id%PASTELS.length]; ctx.fillRect(ix,iy,iw,ih);
+    ctx.fillStyle=PASTELS[stopHash(stop)%PASTELS.length]; ctx.fillRect(ix,iy,iw,ih);
     ctx.font="900 74px Montserrat, sans-serif"; ctx.textAlign="center";
     ctx.fillStyle="rgba(19,41,75,0.75)";
     ctx.fillText(stop.name.charAt(0).toUpperCase(),0,iy+ih/2+8);
@@ -1653,17 +1796,17 @@ stopList.addEventListener("click",function(e){
   var pbtn=e.target.closest("[data-photo-act]");
   if(pbtn){
     var pcard=e.target.closest(".stop");
-    var pstop=state.stops.find(function(x){ return x.id===+pcard.dataset.id; });
+    var pstop=state.stops.find(function(x){ return x.id===pcard.dataset.id; });
     if(!pstop||!pstop.photos) return;
     var pi=+pbtn.dataset.photoIndex, pact=pbtn.dataset.photoAct;
     pushHistory("Edit collage");
-    if(pact==="del") pstop.photos.splice(pi,1);
+    if(pact==="del"){ pstop.photos.splice(pi,1); if(!pstop.photos.length) pstop.photoMeta=[]; }
     else if(pact==="left"&&pi>0){ var tmp=pstop.photos[pi-1]; pstop.photos[pi-1]=pstop.photos[pi]; pstop.photos[pi]=tmp; }
     else if(pact==="right"&&pi<pstop.photos.length-1){ var tmp2=pstop.photos[pi+1]; pstop.photos[pi+1]=pstop.photos[pi]; pstop.photos[pi]=tmp2; }
     syncStopPhoto(pstop); renderStops(); return;
   }
   var btn=e.target.closest("[data-act]"); if(!btn) return;
-  var card=e.target.closest(".stop"); var id=+card.dataset.id;
+  var card=e.target.closest(".stop"); var id=card.dataset.id;
   var idx=state.stops.findIndex(function(s){return s.id===id;});
   if(idx<0) return;
   var act=btn.dataset.act;
@@ -1672,15 +1815,16 @@ stopList.addEventListener("click",function(e){
   pushHistory("Remove stop");
   if(act==="del"){ var gone=state.stops.splice(idx,1)[0]; toast("Removed "+gone.name+" — Undo brings it back"); }
   else if(act==="dup"){
-    var copy=Object.assign({},state.stops[idx]); copy.id=uid++;
-    copy.photos=(state.stops[idx].photos||[]).slice();
+    var copy=Object.assign({},state.stops[idx]); copy.id=newUuid();
+    copy.photos=(state.stops[idx].photos||[]).map(function(ph){ return makePhoto(ph); });
+    copy.photoMeta=(state.stops[idx].photoMeta||[]).slice();
     state.stops.splice(idx+1,0,copy);
     trackRouteStarted(); trackEvent("stop_added",{ count:1 });
     toast("Duplicated "+copy.name);
   }
   else if(act==="up"){ var t=state.stops[idx-1]; state.stops[idx-1]=state.stops[idx]; state.stops[idx]=t; }
   else if(act==="down"){ var t2=state.stops[idx+1]; state.stops[idx+1]=state.stops[idx]; state.stops[idx]=t2; }
-  else if(act==="unphoto"){ state.stops[idx].photos=[]; syncStopPhoto(state.stops[idx]); }
+  else if(act==="unphoto"){ state.stops[idx].photos=[]; state.stops[idx].photoMeta=[]; syncStopPhoto(state.stops[idx]); }
   renderStops();
 });
 /* drag to reorder (up/down buttons remain the touch/keyboard path) */
@@ -1722,7 +1866,7 @@ stopList.addEventListener("input",function(e){
   var field=e.target.dataset&&e.target.dataset.field;
   if(field!=="fx"&&field!=="fy") return;
   var card=e.target.closest(".stop"); if(!card) return;
-  var stop=state.stops.find(function(s){return s.id===+card.dataset.id;});
+  var stop=state.stops.find(function(s){return s.id===card.dataset.id;});
   if(!stop) return;
   stop[field]=e.target.value/100;
   if(stop.photos&&stop.photos[0]) stop.photos[0][field]=stop[field];
@@ -1731,7 +1875,7 @@ stopList.addEventListener("input",function(e){
 });
 stopList.addEventListener("change",function(e){
   var card=e.target.closest(".stop"); if(!card) return;
-  var id=+card.dataset.id;
+  var id=card.dataset.id;
   var stop=state.stops.find(function(s){return s.id===id;});
   if(!stop) return;
   var field=e.target.dataset.field;
@@ -1754,7 +1898,7 @@ stopList.addEventListener("change",function(e){
       var ok=loaded.filter(Boolean);
       if(!ok.length){ showError("Those photos couldn't be opened — they may be HEIC or corrupted. Try JPG or PNG exports."); return; }
       stop.photos=(stop.photos||[]).concat(ok.map(function(p){
-        return { dataUrl:p.dataUrl,img:p.img,name:p.name,fx:0.5,fy:0.5 };
+        return makePhoto({ dataUrl:p.dataUrl,img:p.img,name:p.name,fx:0.5,fy:0.5 });
       })).slice(0,3);
       syncStopPhoto(stop);
       ok.forEach(function(){ trackEvent("photo_added"); });
@@ -2098,6 +2242,7 @@ document.getElementById("copyFeedbackBtn").addEventListener("click",function(){
 document.getElementById("startMineBtn").addEventListener("click",function(){
   trackRouteStarted();
   pushHistory("Start my route");
+  state.tripId=newUuid();
   state.stops=[]; state.time=0; state.playing=true; renderStops();
   var input=document.getElementById("cityInput");
   input.scrollIntoView({behavior:"smooth",block:"center"});
@@ -2144,7 +2289,7 @@ document.getElementById("sortBtn").addEventListener("click",function(){
 document.getElementById("demoBtn").addEventListener("click",function(){ pushHistory(); demoRoute(); state.time=0; state.playing=true; renderStops(); toast("Demo route loaded"); });
 document.getElementById("clearBtn").addEventListener("click",function(){
   if(!state.stops.length) return;
-  pushHistory("Clear all"); state.stops=[]; state.time=0; renderStops();
+  pushHistory("Clear all"); state.tripId=newUuid(); state.stops=[]; state.time=0; renderStops();
   toast("Cleared — Undo brings your route back");
 });
 document.getElementById("saveRouteBtn").addEventListener("click",function(){
@@ -2172,19 +2317,32 @@ document.getElementById("loadRouteInput").addEventListener("change",function(e){
 
 /* ============================== SHARE / AUTOSAVE / SERIALIZE ==============================
    One serializer powers share links (URL hash), autosave (this browser only),
-   and route files. Photos and music files are never serialized. */
+   saved trips and route files. Structured stops: trip UUID + per-stop UUID,
+   permanent placeId, name, lat/lng, dates, transport, and photo *metadata*
+   ({id,name,fx,fy}) — photo/music file data is never serialized, and share
+   links omit even the metadata. Old payloads (no IDs) are upgraded on load:
+   stops get fresh UUIDs and placeIds are re-derived from the dataset, so
+   pre-UUID share links and route files keep working. */
 var AUTOSAVE_KEY="twm-autosave-v1", STATS_KEY_KEY="twm-stats-key";
 var autosaveReady=false, autosaveTimer=null;
 /** @returns {RouteData} Serializable route (never photos/music files). */
 function serializeRoute(){
-  return { v:3, year:state.year,title:state.title,name:state.name,speed:state.speed,exportSpeed:state.exportSpeed,
+  return { v:4, tripId:state.tripId, year:state.year,title:state.title,name:state.name,speed:state.speed,exportSpeed:state.exportSpeed,
     theme:state.theme,showCard:state.showCard,showLabels:state.showLabels,showDates:state.showDates,units:state.units,
     aspect:state.aspect,exportFormat:state.exportFormat,reducedMotion:!!state.reducedMotion,
     mapMode:state.mapMode,font:state.font,
     textColor:state.textColor,accentColor:state.accentColor,bgColor:state.bgColor,
     sfxOn:state.sfxOn,sfxVolume:state.sfxVolume,watermark:!!state.watermark,
     music:{ volume:music.volume,offset:music.offset,beatSync:music.beatSync,muted:music.muted },
-    stops:state.stops.map(function(s){ return {name:s.name,country:s.country,flag:s.flag,lat:s.lat,lng:s.lng,date:s.date,mode:s.mode,fx:s.fx,fy:s.fy}; }) };
+    stops:state.stops.map(function(s){
+      var photos=(s.photos&&s.photos.length?s.photos:(s.photoMeta||[])).slice(0,3).map(function(ph){
+        return { id:isUuid(ph.id)?ph.id:newUuid(), name:ph.name||"",
+                 fx:ph.fx==null?0.5:ph.fx, fy:ph.fy==null?0.5:ph.fy };
+      });
+      return { id:s.id, placeId:s.placeId||null, name:s.name,country:s.country,flag:s.flag,
+               lat:s.lat,lng:s.lng,date:s.date||"",endDate:s.endDate||"",mode:s.mode,
+               fx:s.fx,fy:s.fy,photos:photos };
+    }) };
 }
 /** @param {RouteData} data Validated + sanitised before use. */
 function cleanText(v,max){
@@ -2198,6 +2356,7 @@ function applyRouteData(data){
      are untrusted input. Caps + whitelists everywhere, no exceptions. */
   if(!data||typeof data!=="object"||!Array.isArray(data.stops)) throw new Error("bad route data");
   if(data.stops.length>60) throw new Error("too many stops");
+  state.tripId=isUuid(data.tripId)?data.tripId:(isUuid(data.id)?data.id:newUuid());
   state.year=cleanText(data.year,4).replace(/[^0-9]/g,"")||"2026";
   state.title=cleanText(data.title,40)||"WANDERLOOP";
   state.name=cleanText(data.name,40);
@@ -2231,6 +2390,7 @@ function applyRouteData(data){
   document.getElementById("titleInput").value=state.title;
   document.getElementById("nameInput").value=state.name;
   setAspect(state.aspect,true); syncFormatControls(); syncSpeedControls();
+  var seenStopIds={};
   state.stops=data.stops.filter(function(s){
       return s&&typeof s==="object"&&s.name&&isFinite(s.lat)&&isFinite(s.lng)
         &&Math.abs(+s.lat)<=90&&Math.abs(+s.lng)<=180;
@@ -2242,8 +2402,25 @@ function applyRouteData(data){
       var flag=(typeof s.flag==="string"&&s.flag.length<=8&&!/^[\x00-\x7F]+$/.test(s.flag)&&!/[<>&"'`]/.test(s.flag))?s.flag:"📍";
       var stop=makeStop([cleanText(s.name,60),cleanText(s.country,60),flag,+s.lat,+s.lng],
         /^\d{4}-\d{2}-\d{2}$/.test(s.date||"")?s.date:"",MODES[s.mode]?s.mode:"plane");
+      /* Stable identity: keep a valid incoming stop UUID (share links,
+         saved trips), mint one for legacy payloads, and never let two
+         stops in one trip share an ID. placeId must be a real dataset
+         place or it is re-derived; custom places stay null. */
+      if(isUuid(s.id)&&!seenStopIds[s.id]) stop.id=s.id;
+      seenStopIds[stop.id]=1;
+      stop.placeId=validPlaceId(s.placeId)
+        ||placeIdForStopLike(stop.name,stop.country,stop.lat,stop.lng);
+      if(/^\d{4}-\d{2}-\d{2}$/.test(s.endDate||"")) stop.endDate=s.endDate;
       if(isFinite(s.fx)) stop.fx=clamp(+s.fx,0,1);
       if(isFinite(s.fy)) stop.fy=clamp(+s.fy,0,1);
+      if(Array.isArray(s.photos)){
+        stop.photoMeta=s.photos.slice(0,3).filter(function(ph){ return ph&&typeof ph==="object"; })
+          .map(function(ph){
+            return { id:isUuid(ph.id)?ph.id:newUuid(), name:cleanText(ph.name,80),
+                     fx:isFinite(ph.fx)?clamp(+ph.fx,0,1):0.5,
+                     fy:isFinite(ph.fy)?clamp(+ph.fy,0,1):0.5 };
+          });
+      }
       return stop;
     });
   state.time=0; state.playing=true; renderStops();
@@ -2260,15 +2437,18 @@ function base64UrlToBytes(str){
   for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
   return bytes;
 }
-/* Compact share payload: stops as arrays, short keys — a 9-stop route fits
-   in roughly 600 characters of URL. */
+/* Compact share payload: stops as arrays, short keys. v3 carries the trip
+   UUID + per-stop UUIDs (compact 22-char form) and permanent placeIds so
+   a shared trip keeps its identity; photo data/metadata never travels.
+   decodeShareData still reads v2 (pre-UUID) links — those stops are
+   upgraded with fresh UUIDs + derived placeIds on load. */
 /** @param {RouteData} data @returns {string} Compact base64url share payload. */
 function encodeShareData(data){
-  var compact={ v:2,y:data.year,t:data.title,n:data.name,th:data.theme,a:data.aspect,f:data.exportFormat,
+  var compact={ v:3,tid:uuidToCompact(data.tripId),y:data.year,t:data.title,n:data.name,th:data.theme,a:data.aspect,f:data.exportFormat,
     sp:data.speed,es:data.exportSpeed,u:data.units,mm:data.mapMode,
     fo:data.font,tc:data.textColor,ac:data.accentColor,bc:data.bgColor,
     o:[data.showCard?1:0,data.showLabels?1:0,data.showDates?1:0,data.watermark?1:0],
-    s:data.stops.map(function(s){ return [s.name,s.country,s.flag,Math.round(s.lat*1000)/1000,Math.round(s.lng*1000)/1000,s.date||"",s.mode||"plane"]; }) };
+    s:data.stops.map(function(s){ return [uuidToCompact(s.id),s.placeId||"",s.name,s.country,s.flag,Math.round(s.lat*1000)/1000,Math.round(s.lng*1000)/1000,s.date||"",s.mode||"plane",s.endDate||""]; }) };
   return bytesToBase64Url(new TextEncoder().encode(JSON.stringify(compact)));
 }
 /** @param {string} code @returns {RouteData} */
@@ -2278,14 +2458,22 @@ function decodeShareData(code){
   var compact=JSON.parse(new TextDecoder().decode(base64UrlToBytes(code)));
   if(!compact||typeof compact!=="object"||!Array.isArray(compact.s)||compact.s.length>60)
     throw new Error("bad share link");
-  return { year:compact.y,title:compact.t,name:compact.n,theme:compact.th,aspect:compact.a,exportFormat:compact.f,
+  return { tripId:compactToUuid(compact.tid),
+    year:compact.y,title:compact.t,name:compact.n,theme:compact.th,aspect:compact.a,exportFormat:compact.f,
     speed:compact.sp,exportSpeed:compact.es,units:compact.u,
     mapMode:compact.mm,font:compact.fo,
     textColor:compact.tc,accentColor:compact.ac,bgColor:compact.bc,
     showCard:!compact.o||compact.o[0]!==0, showLabels:!compact.o||compact.o[1]!==0, showDates:!!(compact.o&&compact.o[2]),
     watermark:!!(compact.o&&compact.o[3]),
     stops:compact.s.filter(function(a){ return Array.isArray(a); })
-      .map(function(a){ return {name:a[0],country:a[1],flag:a[2],lat:a[3],lng:a[4],date:a[5],mode:a[6]}; }) };
+      .map(function(a){
+        if(compact.v>=3) return { id:compactToUuid(a[0]),placeId:a[1]||null,
+          name:a[2],country:a[3],flag:a[4],lat:a[5],lng:a[6],date:a[7],mode:a[8],endDate:a[9]||"" };
+        /* v2 legacy link: no IDs — placeId re-derived, stop UUID minted
+           by applyRouteData, trip UUID minted there too. */
+        return { id:"",placeId:placeIdForStopLike(a[0],a[1],a[3],a[4]),
+          name:a[0],country:a[1],flag:a[2],lat:a[3],lng:a[4],date:a[5],mode:a[6],endDate:"" };
+      }) };
 }
 function buildShareLink(){
   return siteBaseUrl()+"#r="+encodeShareData(serializeRoute());
@@ -2344,7 +2532,7 @@ function initRouteSource(){
     else code=new URLSearchParams(window.location.search).get("r");
   }catch(e){}
   if(code){
-    try{ applyRouteData(decodeShareData(code)); trackRouteStarted(); return "share"; }
+    try{ applyRouteData(decodeShareData(code)); trackRouteStarted(); trackEvent("share_link_opened",{ stops:state.stops.length }); return "share"; }
     catch(e){ setTimeout(function(){ toast("That share link looks broken — loaded your saved route instead"); },600); }
   }
   try{
@@ -2606,7 +2794,7 @@ document.getElementById("importPreview").addEventListener("click",function(e){
   var imported=pendingImport.map(function(s){
     return makeStop([s.name,s.country,s.flag,s.lat,s.lng],s.date,s.mode);
   });
-  if(btn.dataset.import==="replace") state.stops=imported;
+  if(btn.dataset.import==="replace"){ state.tripId=newUuid(); state.stops=imported; }
   else state.stops=state.stops.concat(imported);
   pendingImport=null; box.classList.remove("on"); box.innerHTML="";
   document.getElementById("importText").value="";
@@ -2862,10 +3050,10 @@ function detectFaceFocal(img){
 }
 function applyPhoto(stop,dataUrl,imgEl,fileName){
   detectFaceFocal(imgEl).then(function(focal){
-    stop.photos=((stop.photos||[]).concat([{
+    stop.photos=((stop.photos||[]).concat([makePhoto({
       dataUrl:dataUrl,img:imgEl,name:fileName,
       fx:focal?focal.x:0.5, fy:focal?focal.y:0.5
-    }])).slice(0,3);
+    })])).slice(0,3);
     syncStopPhoto(stop);
     renderStops(); trackEvent("photo_added");
     toast("Photo added for "+stop.name+" 📸"+(focal?" — face centred automatically":""));
@@ -3264,6 +3452,10 @@ window.Wanderloop={
   cloudRetryDelay:cloudRetryDelay,cloudQueueUpsert:cloudQueueUpsert,
   cloudQueueSize:function(){ return cloudQueue.length; },
   funnelRate:funnelRate,perfSnapshot:perfSnapshot,perfVerdict:perfVerdict,
+  places:PLACES,placeIdForCity:placeIdForCity,newUuid:newUuid,isUuid:isUuid,
+  eventLog:readEventLog,normalizeLibraryData:normalizeLibraryData,
+  accounts:{ configured:accountsConfigured,ratePlace:ratePlace,myRatings:myRatings,
+             submitWaitlist:submitWaitlist },
   buildHeadersFile:buildHeadersFile,buildCiWorkflow:buildCiWorkflow,
   buildLighthouseConfig:buildLighthouseConfig
 };
@@ -3272,10 +3464,12 @@ window.TravelWrapped=window.Wanderloop; /* legacy alias for older embeds/tests *
 
 
 /* ============================== ALL-13: TYPES (JSDoc) ==============================
-   @typedef {{id:number,name:string,country:string,flag:string,lat:number,lng:number,
-     date:string,mode:string,photo:?string,photoImg:?HTMLImageElement,photoName:string,
-     fx:number,fy:number}} Stop
-   @typedef {{v:number,year:string,title:string,name:string,theme:string,aspect:string,
+   @typedef {{placeId:string,name:string,country:string,flag:string,lat:number,lng:number}} Place
+   @typedef {{id:string,name:string,fx:number,fy:number}} PhotoMeta
+   @typedef {{id:string,placeId:?string,name:string,country:string,flag:string,lat:number,lng:number,
+     date:string,endDate:string,mode:string,photo:?string,photoImg:?HTMLImageElement,photoName:string,
+     fx:number,fy:number,photos:Array<Object>,photoMeta:PhotoMeta[]}} Stop
+   @typedef {{v:number,tripId:string,year:string,title:string,name:string,theme:string,aspect:string,
      stops:Array<Object>}} RouteData
    @typedef {{lat:?number,lng:?number,date:string,datetime:?Date}} ExifInfo
    @typedef {{score:number,sharpness:number,brightness:number,face:boolean}} PhotoScore
@@ -3324,6 +3518,7 @@ var EXAMPLES=[
 function loadExample(i){
   var ex=EXAMPLES[i]; if(!ex) return;
   pushHistory("Load example");
+  state.tripId=newUuid();
   state.stops=ex.stops.map(function(x){
     var c=CITY_MAP[x[0].toLowerCase()];
     return makeStop(c,x[1],x[2]);
@@ -3770,11 +3965,11 @@ document.getElementById("exifPreview").addEventListener("click",function(e){
   pushHistory("Route from photos");
   var stops=pendingExifRoute.map(function(s){
     var stop=makeStop([s.name,s.country,s.flag,s.lat,s.lng],s.date,s.mode);
-    stop.photos=[{ dataUrl:s.photo.dataUrl,img:s.photo.img,name:s.photo.name,fx:0.5,fy:0.5 }];
+    stop.photos=[makePhoto({ dataUrl:s.photo.dataUrl,img:s.photo.img,name:s.photo.name,fx:0.5,fy:0.5 })];
     syncStopPhoto(stop);
     return stop;
   });
-  if(btn.dataset.exif==="replace") state.stops=stops;
+  if(btn.dataset.exif==="replace"){ state.tripId=newUuid(); state.stops=stops; }
   else state.stops=state.stops.concat(stops);
   pendingExifRoute=null; box.classList.remove("on"); box.innerHTML="";
   state.time=0; state.playing=!state.reducedMotion; renderStops();
@@ -3838,7 +4033,7 @@ function renderSmartPickPreview(){
     pushHistory("Smart-pick photos");
     pendingSmartPick.chosen.forEach(function(p,i){
       if(!p||!state.stops[i]) return;
-      state.stops[i].photos=[{ dataUrl:p.dataUrl,img:p.img,name:p.name,fx:0.5,fy:0.5 }];
+      state.stops[i].photos=[makePhoto({ dataUrl:p.dataUrl,img:p.img,name:p.name,fx:0.5,fy:0.5 })];
       syncStopPhoto(state.stops[i]);
       trackEvent("photo_added");
     });
@@ -3852,16 +4047,74 @@ function renderSmartPickPreview(){
 
 /* ============================== SAVED TRIPS / LOCAL PROFILES ==============================
    Storage adapter: swap these two functions for fetch() calls and the whole
-   library becomes account-backed; the UI only talks to LibraryAdapter. */
+   library becomes account-backed; the UI only talks to LibraryAdapter.
+   Every profile/trip/stop carries a UUID. Legacy libraries (timestamp
+   IDs, stops without placeIds) are migrated in place on load/import —
+   old IDs are kept as legacyId for reference, never reused as identity. */
+function normalizeRouteStops(route){
+  if(!route||!Array.isArray(route.stops)) return route;
+  var seen={};
+  route.stops=route.stops.map(function(st){
+    if(!st||typeof st!=="object") return st;
+    if(!isUuid(st.id)||seen[st.id]) st.id=newUuid();
+    seen[st.id]=1;
+    st.placeId=validPlaceId(st.placeId)||placeIdForStopLike(st.name,st.country,st.lat,st.lng);
+    if(typeof st.date!=="string") st.date="";
+    if(typeof st.endDate!=="string") st.endDate="";
+    if(!Array.isArray(st.photos)) st.photos=[];
+    st.photos=st.photos.slice(0,3).map(function(ph){
+      ph=(ph&&typeof ph==="object")?ph:{};
+      return { id:isUuid(ph.id)?ph.id:newUuid(), name:cleanText(ph.name,80),
+               fx:isFinite(ph.fx)?clamp(+ph.fx,0,1):0.5,
+               fy:isFinite(ph.fy)?clamp(+ph.fy,0,1):0.5 };
+    });
+    return st;
+  });
+  return route;
+}
+function normalizeLibraryData(lib){
+  if(!lib||!Array.isArray(lib.profiles)) return lib;
+  lib.profiles.forEach(function(profile){
+    if(!isUuid(profile.id)){
+      if(profile.id) profile.legacyId=String(profile.id);
+      var wasActive=lib.activeProfileId===profile.id;
+      profile.id=newUuid();
+      if(wasActive) lib.activeProfileId=profile.id;
+    }
+    if(!Array.isArray(profile.trips)) profile.trips=[];
+    profile.trips.forEach(function(trip){
+      if(!isUuid(trip.id)){
+        if(trip.id) trip.legacyId=String(trip.id);
+        trip.id=isUuid(trip.route&&trip.route.tripId)?trip.route.tripId:newUuid();
+      }
+      if(trip.route&&typeof trip.route==="object"){
+        trip.route.tripId=trip.id;
+        normalizeRouteStops(trip.route);
+      }
+    });
+  });
+  if(!lib.profiles.some(function(pr){ return pr.id===lib.activeProfileId; }))
+    lib.activeProfileId=lib.profiles[0]&&lib.profiles[0].id;
+  return lib;
+}
 var LibraryAdapter={
   KEY:"twm-library-v1",
   /** @returns {Promise<{profiles:LocalProfile[],activeProfileId:string}>} */
   load:function(){
     try{
       var raw=localStorage.getItem(this.KEY);
-      if(raw){ var data=JSON.parse(raw); if(data&&Array.isArray(data.profiles)) return Promise.resolve(data); }
+      if(raw){
+        var data=JSON.parse(raw);
+        if(data&&Array.isArray(data.profiles)){
+          var normalized=normalizeLibraryData(data);
+          if(JSON.stringify(normalized)!==raw){
+            try{ localStorage.setItem(this.KEY,JSON.stringify(normalized)); }catch(e){}
+          }
+          return Promise.resolve(normalized);
+        }
+      }
     }catch(e){}
-    var first={ id:"p"+Date.now(),name:"My trips",trips:[] };
+    var first={ id:newUuid(),name:"My trips",trips:[] };
     return Promise.resolve({ profiles:[first],activeProfileId:first.id });
   },
   /** @param {Object} data @returns {Promise<void>} */
@@ -3876,7 +4129,7 @@ var library={ profiles:[],activeProfileId:"" };
 function activeProfile(){
   return library.profiles.find(function(p){ return p.id===library.activeProfileId; })||library.profiles[0];
 }
-function persistLibrary(){ LibraryAdapter.save(library); renderLibrary(); }
+function persistLibrary(){ library=normalizeLibraryData(library); LibraryAdapter.save(library); renderLibrary(); }
 function renderLibrary(){
   var sel=document.getElementById("profileSelect"), list=document.getElementById("tripLibrary");
   if(!sel||!list) return;
@@ -3904,7 +4157,7 @@ document.getElementById("profileSelect").addEventListener("change",function(e){
 document.getElementById("addProfileBtn").addEventListener("click",function(){
   var name=document.getElementById("newProfileName").value.trim();
   if(!name){ showError("Give the new profile a name first."); return; }
-  var profile={ id:"p"+Date.now(),name:name.slice(0,30),trips:[] };
+  var profile={ id:newUuid(),name:name.slice(0,30),trips:[] };
   library.profiles.push(profile); library.activeProfileId=profile.id;
   document.getElementById("newProfileName").value="";
   persistLibrary(); toast("Profile “"+profile.name+"” created (local to this browser)");
@@ -3914,9 +4167,16 @@ document.getElementById("saveTripBtn").addEventListener("click",function(){
   var name=document.getElementById("tripNameInput").value.trim()
     ||((state.year||"")+" "+(state.title||"Trip")).trim();
   var profile=activeProfile();
-  profile.trips.unshift({ id:"t"+Date.now(),name:name.slice(0,60),savedAt:Date.now(),route:serializeRoute() });
+  var existing=profile.trips.find(function(t){ return t.id===state.tripId; });
+  if(existing){
+    existing.name=name.slice(0,60); existing.savedAt=Date.now(); existing.route=serializeRoute();
+    trackEvent("trip_saved",{ stops:state.stops.length });
+  }else{
+    profile.trips.unshift({ id:state.tripId,name:name.slice(0,60),savedAt:Date.now(),route:serializeRoute() });
+    trackEvent("trip_created",{ stops:state.stops.length });
+  }
   document.getElementById("tripNameInput").value="";
-  persistLibrary(); toast("Saved “"+name+"” to "+profile.name+" (this browser only)");
+  persistLibrary(); toast((existing?"Updated “":"Saved “")+name+"” in "+profile.name+" (this browser only)");
 });
 document.getElementById("tripLibrary").addEventListener("click",function(e){
   var btn=e.target.closest("[data-trip]"); if(!btn) return;
@@ -3926,7 +4186,13 @@ document.getElementById("tripLibrary").addEventListener("click",function(e){
   var trip=profile.trips[idx], act=btn.dataset.trip;
   if(act==="load"){
     pushHistory("Load saved trip");
-    try{ applyRouteData(JSON.parse(JSON.stringify(trip.route))); toast("Loaded “"+trip.name+"” — re-add photos to finish it"); }
+    try{
+      var routeCopy=JSON.parse(JSON.stringify(trip.route));
+      routeCopy.tripId=trip.id;
+      applyRouteData(routeCopy);
+      trackEvent("trip_loaded",{ stops:state.stops.length });
+      toast("Loaded “"+trip.name+"” — re-add photos to finish it");
+    }
     catch(err){ showError("That saved trip looks corrupted and could not be loaded."); }
   } else if(act==="rename"){
     var name=document.getElementById("tripNameInput").value.trim();
@@ -3934,8 +4200,15 @@ document.getElementById("tripLibrary").addEventListener("click",function(e){
     trip.name=name.slice(0,60); document.getElementById("tripNameInput").value="";
     persistLibrary(); toast("Renamed to “"+trip.name+"”");
   } else if(act==="dup"){
+    /* A duplicate is a new trip: fresh trip UUID and fresh stop UUIDs,
+       same permanent placeIds. */
     var copy=JSON.parse(JSON.stringify(trip));
-    copy.id="t"+Date.now(); copy.name=(trip.name+" copy").slice(0,60); copy.savedAt=Date.now();
+    copy.id=newUuid(); delete copy.legacyId;
+    copy.name=(trip.name+" copy").slice(0,60); copy.savedAt=Date.now();
+    if(copy.route){
+      copy.route.tripId=copy.id;
+      (copy.route.stops||[]).forEach(function(st){ st.id=newUuid(); });
+    }
     profile.trips.splice(idx+1,0,copy); persistLibrary(); toast("Duplicated “"+trip.name+"”");
   } else if(act==="del"){
     profile.trips.splice(idx,1); persistLibrary(); toast("Deleted “"+trip.name+"”");
@@ -3957,8 +4230,7 @@ document.getElementById("importLibraryInput").addEventListener("change",function
       var data=JSON.parse(reader.result);
       var lib=data.library||data;
       if(!lib||!Array.isArray(lib.profiles)) throw new Error("bad library");
-      library=lib;
-      if(!activeProfile()) library.activeProfileId=library.profiles[0]&&library.profiles[0].id;
+      library=normalizeLibraryData(lib);
       persistLibrary(); toast("Library imported — "+library.profiles.length+" profile(s)");
     }catch(err){ showError("That file doesn't look like an exported Wanderloop library."); }
   };
@@ -4226,6 +4498,67 @@ function runSelfTests(){
     assert(wf.indexOf("lighthouse-ci-action")>0,"lighthouse job wired");
     return "_headers + deploy.yml + lighthouserc";
   });
+  check("Stable UUIDs + permanent placeIds on structured stops",function(){
+    var paris=makeStop(CITY_MAP["paris"],"2026-03-08","train");
+    assert(isUuid(paris.id),"stop id must be a UUID");
+    assert(paris.placeId==="place:paris-france","placeId "+paris.placeId);
+    assert(paris.endDate===""&&Array.isArray(paris.photos),"structured dates/photos");
+    var ids={}; PLACES.forEach(function(pl){ ids[pl.placeId]=1; });
+    assert(PLACES.length===CITIES.length&&Object.keys(ids).length===PLACES.length,
+      "placeIds must be unique across the dataset");
+    var custom=makeStop(["My hometown","","📍",40.71,-74.01],"","plane");
+    assert(custom.placeId===null,"custom place stays unmatched");
+    var data=serializeRoute();
+    assert(isUuid(data.tripId),"trip UUID serialized");
+    if(data.stops.length){
+      assert(isUuid(data.stops[0].id)&&"placeId" in data.stops[0]
+        &&Array.isArray(data.stops[0].photos),"serialized stop is structured");
+    }
+    return PLACES.length+" places · "+paris.placeId;
+  });
+  check("Share v3 keeps trip/stop IDs; legacy v2 links still decode",function(){
+    var data=serializeRoute(), back=decodeShareData(encodeShareData(data));
+    assert(back.tripId===data.tripId,"trip UUID lost in share link");
+    if(data.stops.length){
+      assert(back.stops[0].id===data.stops[0].id,"stop UUID lost in share link");
+      assert(back.stops[0].placeId===data.stops[0].placeId,"placeId lost in share link");
+    }
+    var legacy={ v:2,y:"2026",t:"WANDERLOOP",n:"",th:"blue",a:"9:16",f:"video",
+      sp:2,es:2,u:"mi",mm:"flat",fo:"montserrat",tc:"",ac:"",bc:"",o:[1,1,0,0],
+      s:[["Paris","France","🇫🇷",48.86,2.35,"2026-03-08","train"]] };
+    var old=decodeShareData(bytesToBase64Url(new TextEncoder().encode(JSON.stringify(legacy))));
+    assert(old.stops[0].name==="Paris"&&old.stops[0].placeId==="place:paris-france",
+      "legacy stop should re-derive placeId");
+    assert(old.tripId===""&&old.stops[0].id==="","legacy IDs minted on load, not in decode");
+    assert(compactToUuid(uuidToCompact(data.tripId))===data.tripId,"compact UUID round-trip");
+    return "v3 IDs preserved · v2 upgraded";
+  });
+  check("Legacy library migrates to UUIDs + placeIds",function(){
+    var lib={ activeProfileId:"p123",profiles:[{ id:"p123",name:"My trips",trips:[
+      { id:"t456",name:"Europe",savedAt:1,route:{ v:3,stops:[
+        { name:"Paris",country:"France",flag:"🇫🇷",lat:48.86,lng:2.35,date:"2026-03-08",mode:"train" } ] } } ] }] };
+    var out=normalizeLibraryData(JSON.parse(JSON.stringify(lib)));
+    var trip=out.profiles[0].trips[0];
+    assert(isUuid(out.profiles[0].id)&&out.activeProfileId===out.profiles[0].id,"profile UUID");
+    assert(isUuid(trip.id)&&trip.legacyId==="t456"&&trip.route.tripId===trip.id,"trip UUID");
+    assert(isUuid(trip.route.stops[0].id)
+      &&trip.route.stops[0].placeId==="place:paris-france","stop UUID + placeId");
+    var again=normalizeLibraryData(JSON.parse(JSON.stringify(out)));
+    assert(again.profiles[0].trips[0].id===trip.id,"migration must be stable/idempotent");
+    return "legacy IDs kept as legacyId only";
+  });
+  check("Baseline events + email capture validation (no identifiers)",function(){
+    ["trip_created","trip_saved","trip_loaded","share_link_opened",
+     "email_captured","account_created","account_signed_in","place_rated"]
+      .forEach(function(ev){ assert(METRICS_EVENTS[ev]===1,"missing event "+ev); });
+    var clean=sanitizeEventProps({ stops:3,source:"footer",email:"a@b.co",tripId:"x",city:"Paris" });
+    assert(clean.stops===3&&clean.source==="footer"
+      &&!("email" in clean)&&!("tripId" in clean)&&!("city" in clean),
+      "event props must drop identifiers");
+    assert(validEmailAddress("you@example.com")&&!validEmailAddress("nope")
+      &&!validEmailAddress("a@b"),"email validation");
+    return "8 baseline events · props sanitised";
+  });
   check("Performance verdicts respect budgets",function(){
     assert(perfVerdict(100,800)==="pass","under budget passes");
     assert(perfVerdict(1000,800)==="watch","slightly over watches");
@@ -4303,11 +4636,18 @@ document.getElementById("downloadTypesBtn").addEventListener("click",function(){
     "// Wanderloop — types (the page itself uses JSDoc @typedefs,",
     "// so editors type-check it today; a full TS migration would split the",
     "// single file into modules and add a build step).",
-    "export interface Stop { id:number; name:string; country:string; flag:string;",
-    "  lat:number; lng:number; date:string; mode:'plane'|'train'|'bus'|'ferry';",
-    "  photo:string|null; photoName:string; fx:number; fy:number; }",
-    "export interface RouteData { v:number; year:string; title:string; name:string;",
-    "  theme:string; aspect:string; stops:Stop[]; }",
+    "export interface Place { placeId:string; name:string; country:string;",
+    "  flag:string; lat:number; lng:number; }",
+    "export interface PhotoMeta { id:string; name:string; fx:number; fy:number; }",
+    "export interface Stop { id:string; placeId:string|null; name:string;",
+    "  country:string; flag:string; lat:number; lng:number; date:string;",
+    "  endDate:string; mode:'plane'|'train'|'bus'|'ferry';",
+    "  photo:string|null; photoName:string; fx:number; fy:number;",
+    "  photos:PhotoMeta[]; }",
+    "export interface RouteData { v:number; tripId:string; year:string;",
+    "  title:string; name:string; theme:string; aspect:string; stops:Stop[]; }",
+    "export interface SavedTrip { id:string; name:string; savedAt:number;",
+    "  route:RouteData; }",
     "export interface ExifInfo { lat:number|null; lng:number|null; date:string; }",
     "export interface PhotoScore { score:number; sharpness:number; brightness:number; face:boolean; }",
     ""
@@ -4614,8 +4954,11 @@ function wrapCanvasText(g,text,cx,y,maxW,lineH,maxLines){
 var BACKEND_KEY="twm-backend-url";
 function backendUrl(){
   var v=document.getElementById("backendUrlInput").value.trim().replace(/\/+$/,"");
-  return /^https:\/\/[^\s]+$/.test(v)?v:"";
+  if(/^https:\/\/[^\s]+$/.test(v)) return v;
+  var configured=String(ACCOUNTS_BACKEND_URL||"").trim().replace(/\/+$/,"");
+  return /^https:\/\/[^\s]+$/.test(configured)?configured:"";
 }
+function accountsConfigured(){ return !!backendUrl(); }
 function cloudToken(){ try{ return sessionStorage.getItem("twm-token")||""; }catch(e){ return ""; } }
 function cloudStatus(msg){ document.getElementById("cloudStatus").textContent=msg; }
 /* Retry policy: idempotent calls (GETs, trip upserts, gallery submissions
@@ -4777,6 +5120,8 @@ function syncCloudUi(){
     var saved=localStorage.getItem(BACKEND_KEY);
     if(saved&&!document.getElementById("backendUrlInput").value)
       document.getElementById("backendUrlInput").value=saved;
+    else if(ACCOUNTS_BACKEND_URL&&!document.getElementById("backendUrlInput").value)
+      document.getElementById("backendUrlInput").value=ACCOUNTS_BACKEND_URL;
   }catch(e){}
   if(signedIn) cloudStatus("Signed in — Sync my trips pushes/pulls your library via your backend. Session token lives in sessionStorage (cleared when the tab closes).");
   updateSyncStatus();
@@ -4784,9 +5129,10 @@ function syncCloudUi(){
 document.getElementById("backendUrlInput").addEventListener("change",function(e){
   try{ localStorage.setItem(BACKEND_KEY,e.target.value.trim()); }catch(err){}
   cloudStatus(backendUrl()
-    ? "Backend set to "+backendUrl()+" — create an account or sign in."
+    ? "Backend set to "+backendUrl()+" — create an account or sign in (optional)."
     : "That doesn't look like an https backend URL — staying in local mode.");
   updateSyncStatus();
+  if(typeof retryWaitlistIfPending==="function") retryWaitlistIfPending();
 });
 function authAction(kind){
   if(!backendUrl()){
@@ -4812,6 +5158,7 @@ function authAction(kind){
       try{ sessionStorage.setItem("twm-token",d.token); }catch(e){}
       document.getElementById("authPassword").value="";
       syncCloudUi();
+      trackEvent(kind==="register"?"account_created":"account_signed_in");
       cloudStatus("Signed in as "+d.user.email+" ✓ Now tap Sync my trips.");
       toast("Signed in ☁");
       flushCloudQueue(true);
@@ -4837,15 +5184,15 @@ document.getElementById("cloudSyncBtn").addEventListener("click",function(){
     var cloudTrips=d.trips||[], profile=activeProfile();
     var pulled=0;
     cloudTrips.forEach(function(ct){
-      var exists=profile.trips.some(function(t){ return t.id===ct.id||t.name===ct.name; });
+      var exists=profile.trips.some(function(t){ return t.id===ct.id; });
       if(!exists&&ct.route&&Array.isArray(ct.route.stops)){
         profile.trips.push({ id:ct.id,name:cleanText(ct.name,60),savedAt:ct.updatedAt||Date.now(),route:ct.route });
         pulled++;
       }
     });
-    var toPush=profile.trips.filter(function(t){
-      return !cloudTrips.some(function(ct){ return ct.id===t.id||ct.name===t.name; });
-    });
+    /* Push every local trip as an idempotent upsert keyed by its stable
+       UUID — re-syncing updates the same cloud trip, never duplicates. */
+    var toPush=profile.trips;
     var queuedNow=0;
     return Promise.all(toPush.map(function(t){
       var body={ id:t.id,name:t.name,route:t.route };
@@ -4919,7 +5266,7 @@ document.getElementById("gallerySubmitBtn").addEventListener("click",function(){
     document.getElementById("submitGalleryBtn").click();
     return;
   }
-  var submission={ id:"gal-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,9),
+  var submission={ id:newUuid(),
       title:(state.year+" "+state.title).trim(),
       caption:generateCaption(),
       shareLink:buildShareLink(),
@@ -4969,6 +5316,134 @@ document.getElementById("galleryRefreshBtn").addEventListener("click",function()
   }).catch(function(e){ status.textContent="Couldn't load gallery: "+e.message; });
 });
 syncCloudUi();
+
+/* ============================== EMAIL CAPTURE + ACCOUNTS CLIENT ==============================
+   Optional "save my trips / get launch updates" capture. Privacy rules:
+   the email is stored in this browser first; it is sent only to a
+   configured WAITLIST_ENDPOINT or the accounts backend's /waitlist route
+   — never to the anonymous metrics counter (which only gets an
+   email_captured count). No endpoint configured = local-only, said
+   plainly in the status line. Consent is the explicit form submit.
+   The accounts client below (ratePlace/myRatings) is ready for the
+   ratings/recs extension; no rating UI is pushed today. */
+var WAITLIST_KEY="twm-waitlist-v1";
+function validEmailAddress(email){
+  return typeof email==="string"&&email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+function readWaitlist(){
+  try{
+    var data=JSON.parse(localStorage.getItem(WAITLIST_KEY)||"null");
+    return (data&&validEmailAddress(data.email))?data:null;
+  }catch(e){ return null; }
+}
+function saveWaitlist(record){
+  try{ localStorage.setItem(WAITLIST_KEY,JSON.stringify(record)); }catch(e){}
+  syncWaitlistUi();
+}
+function waitlistPayload(record){
+  return { email:record.email, source:record.source||"site",
+           consent:true, consentAt:record.consentAt };
+}
+function deliverWaitlist(record){
+  var endpoint=String(WAITLIST_ENDPOINT||"").trim();
+  if(/^https:\/\/[^\s]+$/.test(endpoint)){
+    return fetch(endpoint,{ method:"POST",
+      headers:{ "Content-Type":"application/json" },
+      body:JSON.stringify(waitlistPayload(record)),
+      credentials:"omit", referrerPolicy:"no-referrer" })
+      .then(function(res){ if(!res.ok) throw new Error("HTTP "+res.status); return "endpoint"; });
+  }
+  if(backendUrl()){
+    return cloudFetch("/waitlist",{ method:"POST",body:waitlistPayload(record),idempotent:true })
+      .then(function(){ return "backend"; });
+  }
+  return Promise.resolve("local");
+}
+function submitWaitlist(email,source){
+  email=String(email||"").trim().toLowerCase();
+  if(!validEmailAddress(email)) return Promise.reject(new Error("valid email required"));
+  var record={ email:email, source:source||"site", consentAt:Date.now(), delivery:"pending" };
+  saveWaitlist(record);
+  return deliverWaitlist(record).then(function(delivery){
+    record.delivery=delivery; saveWaitlist(record);
+    trackEvent("email_captured",{ source:record.source, delivery:delivery });
+    return record;
+  }).catch(function(){
+    record.delivery="pending"; saveWaitlist(record);
+    trackEvent("email_captured",{ source:record.source, delivery:"pending" });
+    return record;
+  });
+}
+function retryWaitlistIfPending(){
+  var record=readWaitlist();
+  if(!record||record.delivery!=="pending") return;
+  if(!WAITLIST_ENDPOINT&&!backendUrl()) return;
+  deliverWaitlist(record).then(function(delivery){
+    record.delivery=delivery; saveWaitlist(record);
+  }).catch(function(){});
+}
+function syncWaitlistUi(){
+  var record=readWaitlist();
+  document.querySelectorAll("[data-waitlist-status]").forEach(function(el){
+    if(!record){ el.textContent=""; return; }
+    el.textContent=record.delivery==="local"
+      ? "Saved on this device ✓ Add a waitlist/accounts endpoint and it will be sent for launch updates — until then nothing has left this browser."
+      : record.delivery==="pending"
+        ? "Saved on this device ✓ Sending for launch updates will retry automatically."
+        : "You're on the list ✓ We will email "+record.email+" when ratings and recs launch.";
+  });
+  document.querySelectorAll("[data-waitlist-forget]").forEach(function(btn){
+    btn.hidden=!record;
+  });
+  document.querySelectorAll(".waitlist-form input[name=email]").forEach(function(input){
+    if(record&&!input.value) input.value=record.email;
+  });
+}
+document.querySelectorAll(".waitlist-form").forEach(function(form){
+  form.addEventListener("submit",function(e){
+    e.preventDefault();
+    var input=form.querySelector("input[name=email]");
+    var email=input?input.value.trim():"";
+    if(!validEmailAddress(email)){
+      toast("That email doesn't look quite right — check it and try again");
+      if(input) input.focus();
+      return;
+    }
+    submitWaitlist(email,form.getAttribute("data-waitlist-source")||"site")
+      .then(function(record){
+        toast(record.delivery==="local"
+          ? "Saved on this device — launch updates once an endpoint is set ✈"
+          : "You're on the list ✈ Launch updates, no spam.");
+      })
+      .catch(function(){ toast("That email doesn't look quite right — check it and try again"); });
+  });
+});
+document.querySelectorAll("[data-waitlist-forget]").forEach(function(btn){
+  btn.addEventListener("click",function(){
+    try{ localStorage.removeItem(WAITLIST_KEY); }catch(e){}
+    document.querySelectorAll(".waitlist-form input[name=email]").forEach(function(i){ i.value=""; });
+    syncWaitlistUi();
+    toast("Email forgotten on this device");
+  });
+});
+syncWaitlistUi();
+retryWaitlistIfPending();
+/* Accounts client for the future extension: ratings attach to permanent
+   placeIds, recs query friends' ratings by placeId. Ready now, unused
+   by today's UI (nothing is pushed at visitors). */
+function ratePlace(placeId,rating,note){
+  if(!validPlaceId(placeId)) return Promise.reject(new Error("unknown placeId"));
+  rating=+rating;
+  if(!isFinite(rating)||rating<1||rating>10) return Promise.reject(new Error("rating must be 1-10"));
+  if(!backendUrl()||!cloudToken()) return Promise.reject(new Error("sign in required"));
+  return cloudFetch("/ratings",{ method:"POST",idempotent:true,
+    body:{ placeId:placeId, rating:rating, note:cleanText(note||"",280) } })
+    .then(function(d){ trackEvent("place_rated"); return d; });
+}
+function myRatings(){
+  if(!backendUrl()||!cloudToken()) return Promise.reject(new Error("sign in required"));
+  return cloudFetch("/ratings");
+}
 
 /* ============================== SECURITY / PRIVACY ACTIONS ============================== */
 function wireLegalModal(modalId,openIds,closeId){
@@ -5270,6 +5745,7 @@ document.getElementById("deleteLocalBtn").addEventListener("click",function(){
   setTimeout(function(){ autosaveReady=true; },50);
   cloudQueue=[]; cloudLastSync=0;
   syncCloudUi(); updateSyncStatus();
+  if(typeof syncWaitlistUi==="function") syncWaitlistUi();
   toast("Deleted "+removed+" local item(s) — autosave, library, keys and settings cleared 🗑");
 });
 
