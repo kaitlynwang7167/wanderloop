@@ -13,12 +13,6 @@ const KOFI_URL = "https://ko-fi.com/wanderloop";
    every visitor; leave "" and the page stays local-only. Sign-up is
    never required or pushed — the maker works fully without an account. */
 const ACCOUNTS_BACKEND_URL = "";
-/* Optional email-capture endpoint ("save my trips / get launch updates").
-   When set, the page POSTs {email,source,consent,consentAt} JSON here.
-   When empty, captures use the accounts service's /waitlist route if one
-   is configured, and otherwise stay in this browser only. Emails are
-   NEVER sent to the anonymous metrics counter below. */
-const WAITLIST_ENDPOINT = "";
 function siteUrlIsPlaceholder(){ return false; }
 function onRealHost(){
   try{
@@ -2505,18 +2499,26 @@ function initRouteSource(){
     var raw=localStorage.getItem(AUTOSAVE_KEY);
     if(raw){
       var saved=JSON.parse(raw);
-      if(saved&&saved.route&&Array.isArray(saved.route.stops)&&saved.route.stops.length){
-        /* An untouched demo autosaved by an older version is not the
-           visitor's trip — start from scratch instead of restoring it. */
+      if(saved&&saved.route&&Array.isArray(saved.route.stops)){
+        /* An untouched demo autosaved from a previous visit just
+           reloads the example route so it plays again. Any other
+           autosave is the visitor's own — including an empty one,
+           which means they cleared the route or started fresh, so
+           respect that instead of re-adding the example cities. */
         var isDemo=saved.route.stops.length===DEMO_ROUTE.length
           &&saved.route.stops.every(function(st,i){ return st&&st.name===DEMO_ROUTE[i][0]&&st.date===DEMO_ROUTE[i][1]; });
-        if(isDemo){ try{ localStorage.removeItem(AUTOSAVE_KEY); }catch(e2){} }
-        else { applyRouteData(saved.route); return "autosave"; }
+        if(isDemo){ demoRoute(); return "demo"; }
+        applyRouteData(saved.route);
+        return saved.route.stops.length ? "autosave" : "empty";
       }
     }
   }catch(e){}
-  state.stops=[];
-  return "empty";
+  /* First load (no share link, no autosave): preload the example
+     cities so the animation plays right away. They're ordinary
+     stops — edit, remove, or Clear all / Start my trip to begin
+     from scratch. */
+  demoRoute();
+  return "demo";
 }
 setTimeout(function(){ autosaveReady=true; },0);
 
@@ -3143,8 +3145,7 @@ window.Wanderloop={
   cloudQueueSize:function(){ return cloudQueue.length; },
   places:PLACES,placeIdForCity:placeIdForCity,newUuid:newUuid,isUuid:isUuid,
   eventLog:readEventLog,normalizeLibraryData:normalizeLibraryData,
-  accounts:{ configured:accountsConfigured,ratePlace:ratePlace,myRatings:myRatings,
-             submitWaitlist:submitWaitlist }
+  accounts:{ configured:accountsConfigured,ratePlace:ratePlace,myRatings:myRatings }
 };
 window.TravelWrapped=window.Wanderloop; /* legacy alias for older embeds/tests */
 
@@ -4526,117 +4527,7 @@ document.getElementById("galleryRefreshBtn").addEventListener("click",function()
 });
 syncCloudUi();
 
-/* ============================== EMAIL CAPTURE + ACCOUNTS CLIENT ==============================
-   Optional "save my trips / get launch updates" capture. Privacy rules:
-   the email is stored in this browser first; it is sent only to a
-   configured WAITLIST_ENDPOINT or the accounts backend's /waitlist route
-   — never to the anonymous metrics counter (which only gets an
-   email_captured count). No endpoint configured = local-only, said
-   plainly in the status line. Consent is the explicit form submit.
-   The accounts client below (ratePlace/myRatings) is ready for the
-   ratings/recs extension; no rating UI is pushed today. */
-var WAITLIST_KEY="twm-waitlist-v1";
-function validEmailAddress(email){
-  return typeof email==="string"&&email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
-function readWaitlist(){
-  try{
-    var data=JSON.parse(localStorage.getItem(WAITLIST_KEY)||"null");
-    return (data&&validEmailAddress(data.email))?data:null;
-  }catch(e){ return null; }
-}
-function saveWaitlist(record){
-  try{ localStorage.setItem(WAITLIST_KEY,JSON.stringify(record)); }catch(e){}
-  syncWaitlistUi();
-}
-function waitlistPayload(record){
-  return { email:record.email, source:record.source||"site",
-           consent:true, consentAt:record.consentAt };
-}
-function deliverWaitlist(record){
-  var endpoint=String(WAITLIST_ENDPOINT||"").trim();
-  if(/^https:\/\/[^\s]+$/.test(endpoint)){
-    return fetch(endpoint,{ method:"POST",
-      headers:{ "Content-Type":"application/json" },
-      body:JSON.stringify(waitlistPayload(record)),
-      credentials:"omit", referrerPolicy:"no-referrer" })
-      .then(function(res){ if(!res.ok) throw new Error("HTTP "+res.status); return "endpoint"; });
-  }
-  if(backendUrl()){
-    return cloudFetch("/waitlist",{ method:"POST",body:waitlistPayload(record),idempotent:true })
-      .then(function(){ return "backend"; });
-  }
-  return Promise.resolve("local");
-}
-function submitWaitlist(email,source){
-  email=String(email||"").trim().toLowerCase();
-  if(!validEmailAddress(email)) return Promise.reject(new Error("valid email required"));
-  var record={ email:email, source:source||"site", consentAt:Date.now(), delivery:"pending" };
-  saveWaitlist(record);
-  return deliverWaitlist(record).then(function(delivery){
-    record.delivery=delivery; saveWaitlist(record);
-    trackEvent("email_captured",{ source:record.source, delivery:delivery });
-    return record;
-  }).catch(function(){
-    record.delivery="pending"; saveWaitlist(record);
-    trackEvent("email_captured",{ source:record.source, delivery:"pending" });
-    return record;
-  });
-}
-function retryWaitlistIfPending(){
-  var record=readWaitlist();
-  if(!record||record.delivery!=="pending") return;
-  if(!WAITLIST_ENDPOINT&&!backendUrl()) return;
-  deliverWaitlist(record).then(function(delivery){
-    record.delivery=delivery; saveWaitlist(record);
-  }).catch(function(){});
-}
-function syncWaitlistUi(){
-  var record=readWaitlist();
-  document.querySelectorAll("[data-waitlist-status]").forEach(function(el){
-    if(!record){ el.textContent=""; return; }
-    el.textContent=record.delivery==="local"
-      ? "Saved on this device ✓ It will be sent for launch updates as soon as sign-ups open — until then nothing has left this browser."
-      : record.delivery==="pending"
-        ? "Saved on this device ✓ Sending for launch updates will retry automatically."
-        : "You're on the list ✓ We will email "+record.email+" when ratings and recs launch.";
-  });
-  document.querySelectorAll("[data-waitlist-forget]").forEach(function(btn){
-    btn.hidden=!record;
-  });
-  document.querySelectorAll(".waitlist-form input[name=email]").forEach(function(input){
-    if(record&&!input.value) input.value=record.email;
-  });
-}
-document.querySelectorAll(".waitlist-form").forEach(function(form){
-  form.addEventListener("submit",function(e){
-    e.preventDefault();
-    var input=form.querySelector("input[name=email]");
-    var email=input?input.value.trim():"";
-    if(!validEmailAddress(email)){
-      toast("That email doesn't look quite right — check it and try again");
-      if(input) input.focus();
-      return;
-    }
-    submitWaitlist(email,form.getAttribute("data-waitlist-source")||"site")
-      .then(function(record){
-        toast(record.delivery==="local"
-          ? "Saved on this device — first in line when launch sign-ups open ✈"
-          : "You're on the list ✈ Launch updates, no spam.");
-      })
-      .catch(function(){ toast("That email doesn't look quite right — check it and try again"); });
-  });
-});
-document.querySelectorAll("[data-waitlist-forget]").forEach(function(btn){
-  btn.addEventListener("click",function(){
-    try{ localStorage.removeItem(WAITLIST_KEY); }catch(e){}
-    document.querySelectorAll(".waitlist-form input[name=email]").forEach(function(i){ i.value=""; });
-    syncWaitlistUi();
-    toast("Email forgotten on this device");
-  });
-});
-syncWaitlistUi();
-retryWaitlistIfPending();
+/* ============================== ACCOUNTS CLIENT ============================== */
 /* Accounts client for the future extension: ratings attach to permanent
    placeIds, recs query friends' ratings by placeId. Ready now, unused
    by today's UI (nothing is pushed at visitors). */
@@ -4696,7 +4587,6 @@ document.getElementById("deleteLocalBtn").addEventListener("click",function(){
   setTimeout(function(){ autosaveReady=true; },50);
   cloudQueue=[]; cloudLastSync=0;
   syncCloudUi(); updateSyncStatus();
-  if(typeof syncWaitlistUi==="function") syncWaitlistUi();
   toast("Deleted — autosave, saved trips and settings cleared from this browser 🗑");
 });
 
