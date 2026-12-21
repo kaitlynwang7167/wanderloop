@@ -496,12 +496,12 @@ var PASTELS = ["#FFD1DC","#CDEFFF","#FFF1C9","#D8F5DF","#E6DEFF","#FFC9D6"];
 var THEMES = {
   /* Default film map is the personal cut's exact baby-blue palette:
      ocean gradient #B2DBF7 (top) -> #D9EEFB (bottom), land #F0F7FF
-     edged in #3A84C6, indigo route #1C5CB4, ink navy #183054 and a
-     #D9EEFB panel. Editor chrome reuses the same blues. */
+     edged in #3A84C6, indigo route #1C5CB4, ink navy #183054 and
+     white cards. Editor chrome reuses the same blues. */
   blue:  { label:"Baby blue", bg:"#D9EEFB", canvasBg:"#B2DBF7", canvasBg2:"#D9EEFB", deep:"#3A84C6", ink:"#183054", soft:"#3D5A80", muted:"#466A8C",
            accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#B2DBF7", bg1:"#EAF6FE", bg2:"#EFF8FE", tint:"#F0F8FE", tint2:"#F4FAFE",
            landStroke:"#3A84C6", landFill:"#F0F7FF", route:"#1C5CB4", routeRGB:"28,92,180", globeEdgeRGB:"58,132,198",
-           cardFill:"#D9EEFB", cardStroke:"rgba(58,132,198,0.45)", track:"#F0F7FF", paperInk:"#183054" },
+           cardFill:"#FFFFFF", cardStroke:"rgba(58,132,198,0.45)", track:"#D9EEFB", paperInk:"#183054" },
   peach: { label:"Pastel pink", bg:"#FFD3E0", deep:"#FFB3C8", ink:"#4A2430", soft:"#8A5565", muted:"#A97A88",
            accent:"#FFD1DC", accentDeep:"#FF9EBB", line:"#FFD1DC", bg1:"#FFF3F7", bg2:"#FFF7F9", tint:"#FFE6ED", tint2:"#FFF0F4", landStroke:"rgba(214,92,134,0.90)" },
   mint:  { label:"Mint", bg:"#B4E6C8", deep:"#84D3A6", ink:"#123B2A", soft:"#2F6B4F", muted:"#5C8A72",
@@ -769,7 +769,7 @@ var W=540,H=960;
 var NAVY="#183054", PEACH="#FFD1DC", PEACHD="#FF9EBB", BLUE="#B2DBF7", BLUE2="#D9EEFB",
     SOFT="#3D5A80", MUTEDC="#466A8C", LAND_STROKE="#3A84C6",
     LAND_FILL="#F0F7FF", GLOBE_EDGE_RGB="58,132,198", ROUTE_RGB="28,92,180", ROUTE_COL="#1C5CB4",
-    CARD_FILL="#D9EEFB", CARD_STROKE="rgba(58,132,198,0.45)", TRACK_COL="#F0F7FF", PAPER_INK="#183054",
+    CARD_FILL="#FFFFFF", CARD_STROKE="rgba(58,132,198,0.45)", TRACK_COL="#D9EEFB", PAPER_INK="#183054",
     PILL_BG="#183054", PILL_TEXT="#FFFFFF", dotPattern=null;
 /* Ocean paint: the personal cut's vertical baby-blue gradient
    (#B2DBF7 at the top easing to #D9EEFB at the bottom). Cached per
@@ -936,7 +936,7 @@ function cameraAt(seg, p){
   var logZ0=Math.log(stopZoom(seg.index)), logZ1=Math.log(stopZoom(seg.index+1));
   var excursion=clamp(Math.log(zoomForLeg(a,b).mid)-(logZ0+logZ1)/2,
     -clamp(seg.dur*0.34,0.12,0.85),clamp(seg.dur*0.22,0.08,0.45));
-  var gc=gcPoint(a,b,e);
+  var gc=legPoint(a,b,e);
   /* Corner rounding: where a long leg meets a short hop the through-
      speed must fall a lot (the next city is only miles away), and
      dropping it in one frame at the pin reads as an abrupt stop —
@@ -1083,10 +1083,23 @@ function drawMap(cam){
     });
   });
 }
-/* Route arcs follow the true great circle (slerp), lifted off the
+/* Only the plane arcs. Ground legs (train/bus/car/ferry) run straight
+   along the surface — no lift, no bounce: on the flat map that is a
+   straight lat/lng line (the projection is linear, so it draws as a
+   straight screen line), on the globe the great circle at altitude 1. */
+function isGroundLeg(a){ return !!(a&&a.mode&&a.mode!=="plane"); }
+function legPoint(a,b,t){
+  if(isGroundLeg(a)&&state.mapMode!=="globe")
+    return { lat:lerp(a.lat,b.lat,t), lng:a.lng+wrapDelta(b.lng-a.lng)*t };
+  return gcPoint(a,b,t);
+}
+/* Flight arcs follow the true great circle (slerp), lifted off the
    surface: flat mode lifts in screen space, globe mode raises altitude. */
 function arcPointAt(a,b,cam,t){
-  var g=gcPoint(a,b,t), lift=Math.sin(Math.PI*clamp(t,0,1));
+  var g=legPoint(a,b,t);
+  if(isGroundLeg(a))
+    return state.mapMode==="globe" ? project(g.lat,g.lng,cam,1) : project(g.lat,g.lng,cam);
+  var lift=Math.sin(Math.PI*clamp(t,0,1));
   if(state.mapMode==="globe"){
     var alt=1+0.14*lift*clamp(haversineMiles(a,b)/6000,0.25,1);
     return project(g.lat,g.lng,cam,alt);
@@ -1105,7 +1118,7 @@ function arcHeadAt(a,b,cam,t){
      heading must keep pointing along the incoming direction there. */
   var q1=arcPointAt(a,b,cam,t-0.025), q2=arcPointAt(a,b,cam,t+0.025);
   pt.dx=q2.x-q1.x; pt.dy=q2.y-q1.y;
-  pt.lift=Math.sin(Math.PI*clamp(t,0,1));
+  pt.lift=isGroundLeg(a)?0:Math.sin(Math.PI*clamp(t,0,1));
   return pt;
 }
 function traceArc(a,b,cam,upto){
@@ -1287,10 +1300,11 @@ function drawVehicle(head,mode,alpha){
   var ang=Math.atan2(head.dy,head.dx);
   ctx.save();
   ctx.globalAlpha=alpha;
-  /* Size and shadow ease with arc altitude: smaller at the pins,
-     larger mid-flight, shadow dropping away as it climbs. */
-  var lift=state.reducedMotion?0:clamp(head.lift||0,0,1);
-  var vScale=0.88+0.24*lift;
+  /* Plane size and shadow ease with arc altitude: smaller at the
+     pins, larger mid-flight, shadow dropping away as it climbs.
+     Ground vehicles stay one size with a fixed shadow — grounded. */
+  var lift=(mode==="plane"&&!state.reducedMotion)?clamp(head.lift||0,0,1):0;
+  var vScale=mode==="plane"?0.88+0.24*lift:1;
   ctx.beginPath();
   ctx.ellipse(head.x,head.y+22+10*lift,18-5*lift,6-1.5*lift,0,0,7);
   ctx.fillStyle="rgba(24,48,84,"+(0.18-0.07*lift)+")"; ctx.fill();
@@ -1564,8 +1578,8 @@ function drawChrome(seg,p){
   ctx.fillStyle="rgba(24,48,84,0.12)";
   roundRect(cardX-2,cardY+7,cardW+4,cardH,24); ctx.fill();
   ctx.fillStyle=CARD_FILL; roundRect(cardX,cardY,cardW,cardH,22); ctx.fill();
-  /* The baby-blue panel (#D9EEFB) matches the ocean's bottom stop, so
-     a fine land-edge outline keeps it defined against the map. */
+  /* White panel; a fine land-edge outline keeps it defined against
+     the pale map and near-white land. */
   ctx.strokeStyle=CARD_STROKE; ctx.lineWidth=1.5; roundRect(cardX,cardY,cardW,cardH,22); ctx.stroke();
   function cardText(inf,alpha){
     if(alpha<=0.01) return;
@@ -1630,7 +1644,7 @@ function drawTitleCard(seg,p){
   });
   if(!isIntro){
     ctx.font="700 16px Montserrat, sans-serif"; ctx.fillStyle=SOFT;
-    ctx.fillText("same time next year? ✦",W/2,y0+132);
+    ctx.fillText("where to next? ✦",W/2,y0+132);
   }
   ctx.restore();
 }
@@ -3527,7 +3541,7 @@ function generateCaption(){
   return (state.year||"2026")+" "+(state.title||"MY YEAR IN TRAVEL").toUpperCase()+" ✈️\n"
     +st.legs+" legs · "+st.places+" places · "+st.countries+" countries · "+distValue(st.miles).toLocaleString()+" "+(state.units==="km"?"km":"miles")+"\n"
     +(route?route+"\n":"")
-    +"same time next year? ✦\n"+tags.join(" ");
+    +"where to next? ✦\n"+tags.join(" ");
 }
 function refreshCaption(force){
   var el=document.getElementById("captionText");
@@ -4267,11 +4281,17 @@ function drawExamplePreview(cv,ex,t){
     });
   });
   var xy=pts.map(function(p){ return proj(p.lat,p.lng); });
-  function ctrl(a,b){ return [(a[0]+b[0])/2,(a[1]+b[1])/2-Math.max(26,Math.hypot(b[0]-a[0],b[1]-a[1])*0.28)]; }
+  /* Flights arc; ground legs (train/bus/car/ferry) run straight —
+     a midpoint control point makes the quadratic a straight line. */
+  function ctrl(a,b,mode){
+    var mx=(a[0]+b[0])/2, my=(a[1]+b[1])/2;
+    if(mode&&mode!=="plane") return [mx,my];
+    return [mx,my-Math.max(26,Math.hypot(b[0]-a[0],b[1]-a[1])*0.28)];
+  }
   function quad(a,c,b,u){ var v=1-u; return [v*v*a[0]+2*v*u*c[0]+u*u*b[0], v*v*a[1]+2*v*u*c[1]+u*u*b[1]]; }
   var legs=xy.length-1, prog=((t%7200)/7200)*legs, leg=Math.min(legs-1,Math.floor(prog)), u=prog-leg;
   for(var i=0;i<legs;i++){
-    var c=ctrl(xy[i],xy[i+1]);
+    var c=ctrl(xy[i],xy[i+1],ex.stops[i][2]);
     g.beginPath(); g.moveTo(xy[i][0],xy[i][1]); g.quadraticCurveTo(c[0],c[1],xy[i+1][0],xy[i+1][1]);
     g.strokeStyle=i<leg?(theme.route||theme.accentDeep):"rgba(24,48,84,0.35)";
     g.lineWidth=i<leg?4:2.5; g.setLineDash([2,7]); g.lineCap="round"; g.stroke(); g.setLineDash([]);
@@ -4280,7 +4300,7 @@ function drawExamplePreview(cv,ex,t){
     g.beginPath(); g.arc(p[0],p[1],i===leg||i===leg+1?7:5,0,7);
     g.fillStyle=theme.accent; g.fill(); g.lineWidth=2.5; g.strokeStyle=theme.ink; g.stroke();
   });
-  var head=quad(xy[leg],ctrl(xy[leg],xy[leg+1]),xy[leg+1],u);
+  var head=quad(xy[leg],ctrl(xy[leg],xy[leg+1],ex.stops[leg][2]),xy[leg+1],u);
   g.beginPath(); g.arc(head[0],head[1],9,0,7); g.fillStyle=theme.ink; g.fill();
   g.beginPath(); g.arc(head[0],head[1],4,0,7); g.fillStyle="#fff"; g.fill();
   /* polaroid pop near the destination as the dot arrives */
