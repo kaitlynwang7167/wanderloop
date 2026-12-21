@@ -214,20 +214,21 @@
 
       <div class="panel">
         <h2>Add a stop<span class="dot">.</span></h2>
-        <p class="sub">City or airport code. Drag or use ↑ ↓ to reorder.</p>
+        <p class="sub">Any city or town in the world, or an airport code. Drag or use ↑ ↓ to reorder.</p>
         <div class="add-row">
           <div class="suggest-wrap">
-            <input id="cityInput" placeholder="e.g. Paris, Tokyo, Cusco, JFK…" autocomplete="off" aria-label="City name or airport code" role="combobox" aria-expanded="false" aria-controls="citySuggest" aria-autocomplete="list">
+            <input id="cityInput" placeholder="e.g. Kehl, Springfield, Illinois, JFK…" autocomplete="off" aria-label="City name or airport code" role="combobox" aria-expanded="false" aria-controls="citySuggest" aria-autocomplete="list">
             <div class="suggest" id="citySuggest" role="listbox" aria-label="City suggestions"></div>
           </div>
           <button class="btn" id="addBtn">+ Add</button>
         </div>
+        <p class="hint">Same-name places? Add the state or country — “Springfield, Illinois”, “Paris, Texas”.</p>
         <div class="chips" id="quickChips" aria-label="Popular cities"></div>
         <details class="manual">
           <summary>Paste a whole route at once</summary>
           <textarea class="paste" id="pasteInput" placeholder="JFK → Paris (plane) → Versailles (train) → Paris (train) → LGA (plane)" aria-label="Paste a route list"></textarea>
           <button class="btn ghost" id="pasteBtn" style="margin-top:8px;width:100%">Use these stops →</button>
-          <p class="hint">Replaces the example route. If you've started your own route, we'll ask before changing it. Airport codes count as separate places (JFK ≠ LGA); a city name counts once, however often you return.</p>
+          <p class="hint">Any place works, big or small — qualify same-name towns (“Springfield, Illinois”). Replaces the example route; if you've started your own route, we'll ask before changing it. Airport codes count as separate places (JFK ≠ LGA); a city name counts once, however often you return.</p>
           <div class="paste-confirm" id="pasteConfirm" role="alertdialog" aria-live="polite">
             <span id="pasteConfirmText"></span>
             <div class="route-actions">
@@ -239,7 +240,7 @@
           <p class="hint" id="pasteHint" role="status"></p>
         </details>
         <details class="manual">
-          <summary>City not in the list? Add it by coordinates</summary>
+          <summary>Add a place by coordinates instead</summary>
           <div class="grid3" style="margin-top:8px">
             <label class="field">Place name<input id="manualName" type="text" placeholder="My hometown"></label>
             <label class="field">Latitude<input id="manualLat" type="number" step="any" min="-90" max="90" placeholder="40.71"></label>
@@ -444,7 +445,8 @@
       <p><b>Error reports:</b> if the page hits an uncaught error, it may send one <code>client_error</code> event (capped and de-duplicated per visit) containing only the error kind and a sanitised, truncated error message — URLs, email addresses, quoted text and long tokens are stripped before sending, and no route, photo, name or handle data is included.</p>
       <p><b>Local storage:</b> your autosave, saved trips and settings live in this browser. “Delete all local data” in Privacy &amp; your data removes them.</p>
       <p><b>Optional cloud:</b> if you create an account and sign in, your email and trip routes (not photos) sync so you can reach them on another device. Gallery submissions are reviewed before they appear.</p>
-      <p><b>Third parties:</b> Google Fonts serves the typefaces. Nothing else is loaded.</p>
+      <p><b>Place search:</b> when you type or paste a place name, that name is sent to OpenStreetMap-based geocoders (Photon by komoot, with Nominatim as a fallback) to find its coordinates, so any city or town can be a stop. For an unqualified name, the approximate area of your previous stop (rounded to about 11 km) may be sent too, so the right Springfield ranks first. Your photos, photo locations and route itself are never sent. Popular places and airport codes are recognised on-device without a lookup.</p>
+      <p><b>Third parties:</b> Google Fonts serves the typefaces.</p>
       <p>See also the <button class="footer-btn" id="privacyTermsBtn" type="button">Terms of use</button> — including that you must own or have permission for the photos and music you add.</p>
     </div>
     <button class="btn peach" id="privacyCloseBtn">Got it</button>
@@ -491,7 +493,7 @@
       <h3>This site</h3>
       <p>© 2026 Kaitlyn Wang. All rights reserved. The design and code were written for this project (vanilla JavaScript + HTML5 Canvas, no third-party JavaScript libraries) and may not be copied, redistributed, or reused without permission. Your own photos, music, routes, and exports remain yours — see the Terms of use.</p>
       <h3>Map data</h3>
-      <p>Coastlines come from <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> (110m), which is in the public domain. City names and coordinates are factual reference data.</p>
+      <p>Coastlines come from <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> (110m), which is in the public domain. Place search results are © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL), via Photon (komoot) and Nominatim. Built-in popular-place names and coordinates are factual reference data.</p>
       <h3>Type &amp; emoji</h3>
       <p>Montserrat and Caveat are used under the SIL Open Font License 1.1 (served by Google Fonts). Other title-font options (Georgia, Courier, Trebuchet) use fonts already on your device. Flag and other emoji are rendered by your device's own system emoji fonts — no emoji artwork is bundled or redistributed here.</p>
       <h3>Names</h3>
