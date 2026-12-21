@@ -532,7 +532,7 @@ var state = {
   aspect:"9:16", exportFormat:"video",
   mapMode:"flat", font:"montserrat",
   textColor:"", accentColor:"", bgColor:"", sfxOn:false, sfxVolume:0.5,
-  watermark:true   /* small "✈ Wanderloop" mark; ON by default, toggleable */
+  watermark:false   /* exports carry no Wanderloop tag/watermark */
 };
 /* ---- toast (in-page messaging) ---- */
 var toastTimer=null;
@@ -549,7 +549,7 @@ function snapshot(){
     theme:state.theme,showCard:state.showCard,showLabels:state.showLabels,showDates:state.showDates,units:state.units,
     aspect:state.aspect,exportFormat:state.exportFormat,mapMode:state.mapMode,
     font:state.font,textColor:state.textColor,accentColor:state.accentColor,bgColor:state.bgColor,
-    watermark:!!state.watermark,
+    watermark:false,
     stops:state.stops.map(function(s){ return Object.assign({},s); }) };
 }
 function pushHistory(label){
@@ -565,8 +565,7 @@ function restoreSnapshot(snap){
   state.theme=snap.theme; state.showCard=snap.showCard; state.showLabels=snap.showLabels; state.showDates=!!snap.showDates; state.units=snap.units;
   state.aspect=snap.aspect||"9:16"; state.exportFormat=snap.exportFormat||"video";
   state.mapMode=snap.mapMode==="globe"?"globe":"flat";
-  state.watermark=snap.watermark===true;
-  if(typeof syncWatermarkToggle==="function") syncWatermarkToggle();
+  state.watermark=false;
   state.font=snap.font||"montserrat"; state.textColor=snap.textColor||"";
   state.accentColor=snap.accentColor||""; state.bgColor=snap.bgColor||"";
   state.stops=snap.stops;
@@ -643,15 +642,24 @@ function placeCountKey(s){
   return "custom:"+String(s.name||"").toLowerCase()+"|"+String(s.country||"").toLowerCase()
     +"|"+(Math.round(s.lat*100)/100)+"|"+(Math.round(s.lng*100)/100);
 }
+var statsCache=null, statsCacheKey="";
 function stats(){
+  var key=state.stops.length+"|";
+  for(var ki=0;ki<state.stops.length;ki++){
+    var ks=state.stops[ki];
+    key+=ks.lat.toFixed(3)+","+ks.lng.toFixed(3)+","+(ks.code||"")+","+(ks.country||"")+";";
+  }
+  if(statsCache&&key===statsCacheKey) return statsCache;
   var miles=0, countries={}, places={};
   state.stops.forEach(function(s){
     if(s.country) countries[s.country]=1;
     places[placeCountKey(s)]=1;
   });
   for(var i=0;i<state.stops.length-1;i++) miles+=haversineMiles(state.stops[i],state.stops[i+1]);
-  return { legs:Math.max(0,state.stops.length-1), places:Object.keys(places).length,
+  statsCache={ legs:Math.max(0,state.stops.length-1), places:Object.keys(places).length,
            countries:Object.keys(countries).length, miles:Math.round(miles) };
+  statsCacheKey=key;
+  return statsCache;
 }
 function fmtDist(miles){
   if(state.units==="km") return Math.round(miles*1.60934).toLocaleString()+" km";
@@ -877,11 +885,14 @@ function drawMap(cam){
     [-360,0,360].forEach(function(off){
       if(bb[2]+off<cam.lng-viewHalfLng||bb[0]+off>cam.lng+viewHalfLng) return;
       ctx.beginPath();
-      var prevLng=null;
+      var prevLng=null, lastX=0, lastY=0;
       poly.forEach(function(pt,i){
         var x=W/2+(pt[0]+off-cam.lng)*scale;
         var y=H*0.46-(pt[1]-cam.lat)*scale*cam.tilt;
-        if(i===0||Math.abs(pt[0]-prevLng)>180)ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        if(i===0||Math.abs(pt[0]-prevLng)>180){ ctx.moveTo(x,y); lastX=x; lastY=y; }
+        else if(Math.abs(x-lastX)+Math.abs(y-lastY)>=1.3||i===poly.length-1){
+          ctx.lineTo(x,y); lastX=x; lastY=y;
+        }
         prevLng=pt[0];
       });
       ctx.closePath();
@@ -937,7 +948,21 @@ function traceArc(a,b,cam,upto){
     if(!started){ ctx.moveTo(pt.x,pt.y); started=true; } else ctx.lineTo(pt.x,pt.y);
   }
 }
-function drawRoute(seg,p,cam){
+function drawRoute(seg,p,cam,occluders){
+  occluders=occluders||[];
+  /* The polaroid is the top layer: any pin, label or vehicle that would
+     fall underneath a photo card is not drawn at all, so nothing ever
+     shows on top of (or bleeding through) the picture. */
+  function underCard(x,y,pad){
+    for(var oi=0;oi<occluders.length;oi++)
+      if(pointInPolaroid(x,y,occluders[oi],pad)) return true;
+    return false;
+  }
+  function rectUnderCard(x,y,w,h){
+    for(var oi=0;oi<occluders.length;oi++)
+      if(rectUnderPolaroid(x,y,w,h,occluders[oi])) return true;
+    return false;
+  }
   var stops=state.stops;
   /* Single clean route: only the leg being travelled is drawn, as one
      thick navy arc. No dotted history of finished legs, no underlay,
@@ -948,7 +973,7 @@ function drawRoute(seg,p,cam){
     ctx.strokeStyle=NAVY; ctx.lineWidth=5.5; ctx.lineCap="round"; ctx.lineJoin="round"; ctx.stroke();
     var head=arcHeadAt(stops[i],stops[i+1],cam,p);
     var vFade=easeInOut(clamp(p*seg.dur/0.14,0,1))*easeInOut(clamp((1-p)*seg.dur/0.08,0,1));
-    if(head.visible!==false) drawVehicle(head, stops[i].mode, vFade);
+    if(head.visible!==false&&!rectUnderCard(head.x-30,head.y-30,60,60)) drawVehicle(head, stops[i].mode, vFade);
   }
   var emphasis=stops.map(function(_,i){
     if(seg.type==="dwell") return seg.index===i?1:0;
@@ -967,6 +992,7 @@ function drawRoute(seg,p,cam){
     /* Only the current leg's pins: past/future stops stay off the map. */
     if(emphasis[i]<0.02) return;
     if(!pt.visible||pt.x<-80||pt.x>W+80||pt.y<-60||pt.y>H+60) return;
+    if(underCard(pt.x,pt.y,16)) return;
     ctx.beginPath(); ctx.arc(pt.x,pt.y,6+3*emphasis[i],0,7);
     ctx.fillStyle=mixHex("#FFFFFF",PEACHD.charAt(0)==="#"?PEACHD:"#FF9EBB",emphasis[i]); ctx.fill();
     ctx.lineWidth=3; ctx.strokeStyle=NAVY; ctx.stroke();
@@ -978,6 +1004,10 @@ function drawRoute(seg,p,cam){
     var pt=pinPts[i];
     if(!pt.visible||pt.x<-80||pt.x>W+80||pt.y<-60||pt.y>H+60) return;
     var label=stopLabel(s), size=17+4*emphasis[i];
+    ctx.font=canvasFont(800,size);
+    var labelW=ctx.measureText(label).width;
+    if(rectUnderCard(pt.x-labelW/2-4,pt.y-18-size,labelW+8,size+10)
+       ||underCard(pt.x,pt.y,16)) return;
     ctx.save(); ctx.globalAlpha=clamp(emphasis[i]*1.6,0,1);
     ctx.font=canvasFont(800,size);
     ctx.textAlign="center";
@@ -1036,7 +1066,15 @@ function polaroidState(stop,index,t){
      card still settles and holds inside its shortened dwell instead of
      lagging a stop behind. Pace is 1 up to 25 stops: unchanged there. */
   var pace=timeline.paceScale||1;
-  var popIn=POP_IN*pace, popOut=POP_OUT*pace;
+  /* Floor the pop durations: on a 93-stop route the pace-scaled pop-in
+     was ~0.28 timeline seconds (~4 frames at 30fps export), so the
+     spring read as a step. Floors keep ~14 frames of spring at 60fps
+     (2x) while the card still settles inside its dwell — by the time
+     pop-out starts the spring is within 1% of settled. Total timeline
+     length is unchanged. */
+  var dwellDur=d.end-d.start;
+  var popIn=Math.max(POP_IN*pace,Math.min(0.55,dwellDur*1.15));
+  var popOut=Math.max(POP_OUT*pace,0.34);
   var sign=stopHash(stop)%2?-1:1, finalRot=sign*0.045;
   var inStart=d.start;
   /* Beat sync may nudge a pop onto a later beat, never before arrival. */
@@ -1045,11 +1083,11 @@ function polaroidState(stop,index,t){
   if(t<inStart||t>=outEnd) return null;
   if(t<outStart){
     var x=clamp((t-inStart)/popIn,0,1), f=springSettle(x);
-    return { scale:0.6+0.4*f, alpha:easeInOut(clamp(x/0.5,0,1)),
+    return { scale:0.6+0.4*f, alpha:easeInOut(clamp(x/0.32,0,1)),
              rot:lerp(-sign*0.03,finalRot,f), finalRot:finalRot };
   }
   var y=clamp((t-outStart)/popOut,0,1), e=easeInOut(y);
-  return { scale:lerp(1,0.62,e), alpha:1-easeInOut(clamp((y-0.12)/0.88,0,1)),
+  return { scale:lerp(1,0.62,e), alpha:1-easeInOut(clamp((y-0.35)/0.65,0,1)),
            rot:finalRot+sign*0.05*e, finalRot:finalRot };
 }
 function stopPhotos(stop){
@@ -1057,14 +1095,14 @@ function stopPhotos(stop){
   if(stop.photoImg) return [{ img:stop.photoImg,fx:stop.fx,fy:stop.fy }];
   return [];
 }
-function drawPolaroid(stop,cam,anim){
+function polaroidGeom(stop,cam,anim){
   var pt=project(stop.lat,stop.lng,cam);
-  if(!pt.visible) return;
+  if(!pt.visible) return null;
   var photos=stopPhotos(stop);
   /* Never export placeholders: a stop with no photo pops no card at
      all in the video/GIF/poster — the pastel "add your photo" card is
      a preview-only prompt. */
-  if(!photos.length&&(state.recording||exportingFrame)) return;
+  if(!photos.length&&(state.recording||exportingFrame)) return null;
   /* Big portrait polaroid: ~58% of frame width, 3:4 photo area,
      capped so it always clears the bottom card + TikTok safe zone. */
   var captionH=58, pad=12;
@@ -1073,6 +1111,68 @@ function drawPolaroid(stop,cam,anim){
   var iw=pw-pad*2, ih=iw*4/3, ph=ih+pad*2+captionH;
   var targetX=clamp(pt.x,pw/2+14,W-pw/2-14);
   var targetY=clamp(pt.y-30,ph/2+104,Math.max(ph/2+104,cardTop-14-ph/2));
+  /* True on-screen centre: drawPolaroid scales/rotates about the pin,
+     so mid-spring the centre sits between pin and target, not on the
+     target. Occlusion tests must use this centre or pins bleed
+     through the translucent card during pop-in/pop-out. */
+  var dRot=anim.rot-anim.finalRot;
+  var cosD=Math.cos(dRot), sinD=Math.sin(dRot);
+  var ox=targetX-pt.x, oy=targetY-pt.y;
+  return { pt:pt,photos:photos,captionH:captionH,pad:pad,pw:pw,iw:iw,ih:ih,ph:ph,
+           targetX:targetX,targetY:targetY,
+           centerX:pt.x+anim.scale*(ox*cosD-oy*sinD),
+           centerY:pt.y+anim.scale*(ox*sinD+oy*cosD),
+           scale:anim.scale,rot:anim.rot,alpha:anim.alpha };
+}
+/* Is a screen point under this polaroid (at its current spring scale
+   and tilt)? Used to keep pins/labels/vehicle beneath the photo. */
+/* Does an axis-aligned rect (label bbox, vehicle icon) overlap the
+   card? Corners either way, so a wide label whose centre clears the
+   card but whose edge slides under it is still hidden. */
+function rectUnderPolaroid(x,y,w,h,g){
+  if(!g||g.alpha<=0.003) return false;
+  var corners=[[x,y],[x+w,y],[x,y+h],[x+w,y+h]];
+  for(var i=0;i<4;i++)
+    if(pointInPolaroid(corners[i][0],corners[i][1],g,4)) return true;
+  var cos=Math.cos(g.rot), sin=Math.sin(g.rot);
+  var hw=g.pw*g.scale/2, hh=g.ph*g.scale/2;
+  var signs=[[-1,-1],[1,-1],[-1,1],[1,1]];
+  for(var j=0;j<4;j++){
+    var lx=signs[j][0]*hw, ly=signs[j][1]*hh;
+    var cx=g.centerX+lx*cos-ly*sin, cy=g.centerY+lx*sin+ly*cos;
+    if(cx>=x-4&&cx<=x+w+4&&cy>=y-4&&cy<=y+h+4) return true;
+  }
+  return false;
+}
+function pointInPolaroid(x,y,g,pad){
+  if(!g||g.alpha<=0.003) return false;
+  var dx=x-g.centerX, dy=y-g.centerY;
+  var cos=Math.cos(-g.rot), sin=Math.sin(-g.rot);
+  var lx=dx*cos-dy*sin, ly=dx*sin+dy*cos;
+  return Math.abs(lx)<=g.pw*g.scale/2+(pad||0)
+      && Math.abs(ly)<=g.ph*g.scale/2+(pad||0);
+}
+/* Downscale each photo once to about the size the card actually shows
+   (<=960px wide) and reuse it every frame — scaling a full-res phone
+   photo on every frame is what made the pop judder on slower devices. */
+function photoBitmap(img){
+  if(!img||!img.width) return img;
+  if(img._wlBmp) return img._wlBmp;
+  if(img.width<=960){ img._wlBmp=img; return img; }
+  try{
+    var c=document.createElement("canvas");
+    c.width=960; c.height=Math.max(1,Math.round(960*img.height/img.width));
+    var g=c.getContext("2d");
+    g.imageSmoothingEnabled=true; g.imageSmoothingQuality="high";
+    g.drawImage(img,0,0,c.width,c.height);
+    img._wlBmp=c; return c;
+  }catch(e){ return img; }
+}
+function drawPolaroid(stop,cam,anim,geom){
+  var g=geom||polaroidGeom(stop,cam,anim);
+  if(!g) return;
+  var pt=g.pt, photos=g.photos, captionH=g.captionH, pad=g.pad,
+      pw=g.pw, iw=g.iw, ih=g.ih, ph=g.ph, targetX=g.targetX, targetY=g.targetY;
   /* Grow out of the pin: rotate/scale about the pin point, with the
      card offset pre-rotated so the settled card lands exactly on its
      target spot (no positional jump when the spring finishes). */
@@ -1082,9 +1182,11 @@ function drawPolaroid(stop,cam,anim){
   ctx.globalAlpha=clamp(anim.alpha,0,1);
   ctx.translate(pt.x,pt.y); ctx.rotate(anim.rot); ctx.scale(anim.scale,anim.scale);
   ctx.translate(ox*cosF+oy*sinF,-ox*sinF+oy*cosF);
-  ctx.shadowColor="rgba(19,41,75,0.30)"; ctx.shadowBlur=22; ctx.shadowOffsetY=10;
+  ctx.fillStyle="rgba(19,41,75,0.10)";
+  roundRect(-pw/2-3,-ph/2+9,pw+6,ph,12); ctx.fill();
+  ctx.fillStyle="rgba(19,41,75,0.16)";
+  roundRect(-pw/2,-ph/2+6,pw,ph,10); ctx.fill();
   ctx.fillStyle="#fff"; roundRect(-pw/2,-ph/2,pw,ph,10); ctx.fill();
-  ctx.shadowBlur=0; ctx.shadowOffsetY=0;
   var ix=-pw/2+pad, iy=-ph/2+pad;
   ctx.save(); roundRect(ix,iy,iw,ih,6); ctx.clip();
   if(photos.length){
@@ -1095,7 +1197,7 @@ function drawPolaroid(stop,cam,anim){
     else cells=[[ix,iy,iw*0.56-3,ih],[ix+iw*0.56+3,iy,iw*0.44-3,ih/2-3],[ix+iw*0.56+3,iy+ih/2+3,iw*0.44-3,ih/2-3]];
     cells.forEach(function(cell,ci){
       var ph2=photos[ci]; if(!ph2||!ph2.img) return;
-      var img=ph2.img, sc=Math.max(cell[2]/img.width,cell[3]/img.height);
+      var img=photoBitmap(ph2.img), sc=Math.max(cell[2]/img.width,cell[3]/img.height);
       ctx.save(); roundRect(cell[0],cell[1],cell[2],cell[3],4); ctx.clip();
       ctx.drawImage(img,cell[0]+(cell[2]-img.width*sc)*(ph2.fx==null?0.5:ph2.fx),
         cell[1]+(cell[3]-img.height*sc)*(ph2.fy==null?0.5:ph2.fy),img.width*sc,img.height*sc);
@@ -1110,18 +1212,32 @@ function drawPolaroid(stop,cam,anim){
     ctx.fillText("add your photo ✦",0,iy+ih/2+46);
   }
   ctx.restore();
-  var caption=(stop.flag?stop.flag+" ":"")+stopLabel(stop), capSize=36;
-  ctx.font="700 "+capSize+"px Caveat, cursive";
-  while(ctx.measureText(caption).width>pw-28&&capSize>18){ capSize-=2; ctx.font="700 "+capSize+"px Caveat, cursive"; }
-  ctx.textAlign="center"; ctx.fillStyle="#13294B";
-  ctx.fillText(caption,0,ph/2-18);
+  /* Caption: clean Montserrat navy like the personal cut, flag + city
+     measured as one unit and centred in the white strip. */
+  var capText=stopLabel(stop), capFlag=stop.flag||"", capSize=27, capGap=capFlag?8:0;
+  function capWidths(){
+    ctx.font="800 "+capSize+"px Montserrat, sans-serif";
+    return { flag:capFlag?ctx.measureText(capFlag).width:0,
+             text:ctx.measureText(capText).width };
+  }
+  var cw=capWidths();
+  while(cw.flag+capGap+cw.text>pw-36&&capSize>15){ capSize-=1.5; cw=capWidths(); }
+  var capTotal=cw.flag+capGap+cw.text, capX=-capTotal/2;
+  var capY=ph/2-(captionH+pad)/2+1; /* centre of the strip below the photo */
+  ctx.textAlign="left"; ctx.textBaseline="middle"; ctx.fillStyle="#13294B";
+  if(capFlag) ctx.fillText(capFlag,capX,capY);
+  ctx.fillText(capText,capX+cw.flag+capGap,capY);
+  ctx.textBaseline="alphabetic";
   ctx.restore();
-  /* connector dot, fading with the card */
-  ctx.save();
-  ctx.globalAlpha=clamp(anim.alpha,0,1);
-  ctx.beginPath(); ctx.arc(pt.x,pt.y,5,0,7); ctx.fillStyle=PEACHD; ctx.fill();
-  ctx.lineWidth=2.2; ctx.strokeStyle="#fff"; ctx.stroke();
-  ctx.restore();
+  /* Connector dot at the pin — only when the pin sits outside the
+     card; under the photo it stays hidden (polaroid is top layer). */
+  if(!pointInPolaroid(pt.x,pt.y,g,2)){
+    ctx.save();
+    ctx.globalAlpha=clamp(anim.alpha,0,1);
+    ctx.beginPath(); ctx.arc(pt.x,pt.y,5,0,7); ctx.fillStyle=PEACHD; ctx.fill();
+    ctx.lineWidth=2.2; ctx.strokeStyle="#fff"; ctx.stroke();
+    ctx.restore();
+  }
 }
 function fmtDate(iso){
   if(!iso) return "";
@@ -1149,9 +1265,9 @@ function drawChrome(seg,p){
   } else { a=stops[0]; b=stops[1]||a; legIdx=1; mi=b!==a?haversineMiles(a,b):0; }
   var cardH=124, cardX=18, cardW=state.aspect==="9:16"?W-104:W-36;
   var cardY=H-bottomSafePx()-cardH;
-  ctx.shadowColor="rgba(19,41,75,0.22)"; ctx.shadowBlur=20; ctx.shadowOffsetY=7;
+  ctx.fillStyle="rgba(19,41,75,0.12)";
+  roundRect(cardX-2,cardY+7,cardW+4,cardH,24); ctx.fill();
   ctx.fillStyle=CARD_FILL; roundRect(cardX,cardY,cardW,cardH,22); ctx.fill();
-  ctx.shadowBlur=0; ctx.shadowOffsetY=0;
   ctx.textAlign="left"; ctx.fillStyle=NAVY;
   var route = a===b
     ? stopLabel(a)+(a.flag?" "+a.flag:"")
@@ -1181,7 +1297,7 @@ function drawTitleCard(seg,p){
   ctx.textAlign="center";
   var cy=H*0.40;
   ctx.font="800 17px Montserrat, sans-serif";
-  var eyebrow=isIntro?"✈  WANDERLOOP  ✈":"✈  THAT'S A WRAP  ✈";
+  var eyebrow=isIntro?"✈  LET'S FLY  ✈":"✈  THAT'S A WRAP  ✈";
   var ew=ctx.measureText(eyebrow).width;
   ctx.fillStyle=PEACH; roundRect(W/2-ew/2-16,cy-122,ew+32,36,18); ctx.fill();
   ctx.fillStyle="#13294B"; ctx.fillText(eyebrow,W/2,cy-98);
@@ -1211,6 +1327,7 @@ function drawTitleCard(seg,p){
 }
 function render(){
   ctx.setTransform(canvasScale,0,0,canvasScale,0,0);
+  ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality="high";
   var t=clamp(state.time,0,timeline.total-0.001);
   var seg=timeline.segs[0], p=0;
   for(var i=0;i<timeline.segs.length;i++){
@@ -1220,11 +1337,20 @@ function render(){
   }
   var cam=cameraAt(seg,p);
   drawMap(cam);
-  if(state.stops.length) drawRoute(seg,p,cam);
+  /* Layer order: map -> route arc/pins/labels/vehicle -> photo
+     polaroid on top. Geometry is computed up front so drawRoute can
+     skip any pin/label/vehicle that falls under a card. */
+  var cards=[];
   state.stops.forEach(function(stop,i){
     var anim=polaroidState(stop,i,t);
-    if(anim&&anim.alpha>0.003) drawPolaroid(stop,cam,anim);
+    if(anim&&anim.alpha>0.003){
+      var geom=polaroidGeom(stop,cam,anim);
+      if(geom) cards.push({ stop:stop,anim:anim,geom:geom });
+    }
   });
+  if(state.stops.length)
+    drawRoute(seg,p,cam,cards.map(function(c){ return c.geom; }));
+  cards.forEach(function(c){ drawPolaroid(c.stop,cam,c.anim,c.geom); });
   if(seg.type==="intro"||seg.type==="outro"||!state.stops.length){
     if(!state.stops.length){
       ctx.fillStyle=hexA(BLUE,0.7); ctx.fillRect(0,0,W,H);
@@ -1233,23 +1359,6 @@ function render(){
     } else drawTitleCard(seg,p);
   }
   drawChrome(seg,p);
-  drawWatermark();
-}
-/* Small Wanderloop watermark, top-right clear of the bottom card and
-   TikTok's caption zone — on by default, toggleable in export options.
-   Theme-aware so it stays readable on dark/CB themes too. */
-function drawWatermark(){
-  if(!state.watermark) return;
-  var label="✈ Wanderloop";
-  ctx.save();
-  ctx.font="800 12.5px Montserrat, sans-serif";
-  var tw=ctx.measureText(label).width, bw=tw+22, bh=26;
-  var x=W-bw-16, y=state.aspect==="9:16"?Math.round(H*0.055)+5:16;
-  ctx.globalAlpha=0.88;
-  ctx.fillStyle=CARD_FILL; roundRect(x,y,bw,bh,13); ctx.fill();
-  ctx.fillStyle=NAVY; ctx.textAlign="left";
-  ctx.fillText(label,x+11,y+bh/2+4.5);
-  ctx.restore();
 }
 
 /* ============================== PLAYBACK ============================== */
@@ -1269,12 +1378,28 @@ function syncTransport(){
     var bar=document.getElementById("exportProgress");
     bar.querySelector("i").style.width=pct+"%";
     bar.setAttribute("aria-valuenow",pct);
-    exportBtn.textContent="● Recording… "+pct+"% · "+fmtTime((timeline.total-state.time)/recSpeed)+" left";
+    exportBtn.textContent=frameExporting
+      ? "● Rendering 60 fps… "+pct+"%"
+      : "● Recording… "+pct+"% · "+fmtTime((timeline.total-state.time)/recSpeed)+" left";
   }
 }
-var lastTs=null;
+var lastTs=null, lastLoopKey="";
+function loopRenderKey(){
+  var photos=0, labels="";
+  state.stops.forEach(function(stop){
+    photos+=(stop.photos?stop.photos.length:0)+(stop.photoImg?1:0);
+    labels+=stopLabel(stop)+"|"+(stop.flag||"")+"|"+stop.mode+";";
+  });
+  return [state.time,state.speed,state.theme,state.title,state.name,state.year,
+    state.showCard,state.showLabels,state.showDates,state.units,state.aspect,
+    state.mapMode,state.font,state.textColor,state.accentColor,state.bgColor,
+    canvasScale,W,H,state.stops.length,photos,labels,timeline.total].join("~");
+}
 function loop(ts){
   if(lastTs===null) lastTs=ts;
+  if(frameExporting||exportStarting){
+    lastTs=ts; requestAnimationFrame(loop); return;
+  }
   /* Timeline time advances by real elapsed dt (never per-frame steps),
      so every animation is frame-rate independent and stays smooth at
      any speed. Preview runs at the preview speed; while recording, the
@@ -1292,7 +1417,17 @@ function loop(ts){
       else { state.playing=false; if(typeof pauseMusic==="function") pauseMusic(); }
     }
   }
-  if(typeof pageHidden==="undefined"||!pageHidden){ render(); syncTransport(); }
+  /* Skip redundant renders: GIF/frame exports drive the canvas
+     themselves, and a paused preview only redraws when something that
+     affects the frame actually changed. */
+  var drivenElsewhere=state.recording&&!state.playing;
+  if((typeof pageHidden==="undefined"||!pageHidden)&&!drivenElsewhere){
+    if(state.playing||state.recording){ render(); syncTransport(); lastLoopKey=""; }
+    else {
+      var key=loopRenderKey();
+      if(key!==lastLoopKey){ lastLoopKey=key; render(); syncTransport(); }
+    }
+  }
   requestAnimationFrame(loop);
 }
 playBtn.addEventListener("click",function(){
@@ -1365,7 +1500,7 @@ function updateExportEstimate(){
   el.textContent = state.exportFormat==="gif"
     ? "GIF will run about "+fmtTime(timeline.total/state.exportSpeed)+" at "+state.exportSpeed+"× · 8 fps, max 480px, silent"
     : "Your download will run about "+fmtTime(timeline.total/state.exportSpeed)+" at "+state.exportSpeed+"×"
-      +" · ~"+Math.max(1,Math.round((exportBitrate(chosenScale())+(typeof musicLoaded==="function"&&musicLoaded()?192000:0))
+      +" · 60 fps · ~"+Math.max(1,Math.round((exportBitrate(chosenScale())+(typeof musicLoaded==="function"&&musicLoaded()?192000:0))
         *(timeline.total/state.exportSpeed)/8/1048576))+" MB"
       +(typeof musicLoaded==="function"&&musicLoaded()?" · with your music":"");
 }
@@ -1415,8 +1550,10 @@ function detectExportSupport(env){
   var isSafari=/Safari/.test(ua)&&!/Chrome|Chromium|CriOS|FxiOS|Edg/.test(ua);
   var mime="";
   if(hasRecorder&&hasStream) mime=pickMime(env.withAudio!==false,env.isTypeSupported);
-  var video=!!mime;
-  var format=video?(mime.indexOf("mp4")>-1?"mp4":"webm"):"none";
+  var hasWebCodecs=env.hasWebCodecs!==undefined?!!env.hasWebCodecs
+    :(typeof frameExportAvailable==="function"&&frameExportAvailable());
+  var video=!!mime||hasWebCodecs;
+  var format=video?(mime&&mime.indexOf("mp4")===-1?"webm":"mp4"):"none";
   var guidance="";
   if(!video){
     guidance=(isIOS
@@ -1430,7 +1567,7 @@ function detectExportSupport(env){
       +"GIF and poster export below always work; the latest Safari records MP4 directly.";
   }
   return { video:video,mime:mime,format:format,isIOS:isIOS,isSafari:isSafari,
-           hasMediaRecorder:hasRecorder,hasCaptureStream:hasStream,
+           hasMediaRecorder:hasRecorder,hasCaptureStream:hasStream,hasWebCodecs:hasWebCodecs,
            alternatives:["gif","poster"],guidance:guidance };
 }
 function showExportSupport(){
@@ -1443,18 +1580,48 @@ function showExportSupport(){
 }
 var recDoneCallback=null, lastExportStartAt=0;
 function startExport(job,onDone){
-  if(state.recording) return;
+  if(state.recording||exportStarting) return;
   if(state.stops.length<2){ showError("Add at least two stops first — a Wanderloop needs somewhere to fly to.");
     if(onDone) onDone({ error:"no route" }); return; }
   lastExportStartAt=Date.now();
   recDoneCallback=onDone||null;
   if(job.format==="gif"){ exportGIF(job); return; }
+  /* Silent video: frame-accurate 60 fps render when WebCodecs can do
+     it. Music/SFX exports keep the realtime recorder (audio), as do
+     browsers without WebCodecs. */
+  var exportHasAudio=(typeof musicLoaded==="function"&&musicLoaded())||state.sfxOn;
+  if(!exportHasAudio&&!job._realtime&&frameExportAvailable()){
+    exportStarting=true;
+    startFrameExport(job,function(result){
+      /* cancel/error land here; success already delivered through
+         recDoneCallback inside deliverExport */
+      if(recDoneCallback){ recDoneCallback=null; if(onDone) onDone(result); }
+    }).then(function(started){
+      exportStarting=false;
+      if(!started){
+        job._realtime=true;
+        recDoneCallback=null;
+        startExport(job,onDone);
+      }
+    },function(){
+      exportStarting=false;
+      job._realtime=true;
+      recDoneCallback=null;
+      startExport(job,onDone);
+    });
+    return;
+  }
   var support=detectExportSupport();
   recMime=support.mime;
-  if(!support.video){
+  if(!support.video||!recMime){
+    /* WebCodecs-only browsers can render silent video frame-by-frame
+       but can't record music/SFX in realtime. */
+    var guidance=support.guidance||(exportHasAudio
+      ? "This browser can't record video with music/SFX — turn sound off for a frame-by-frame 60 fps export, or use the latest Safari/Chrome."
+      : "Video recording isn't supported in this browser. You can still export a looping GIF or save a poster frame below.");
     showExportSupport();
-    exportNote.textContent=support.guidance+" Nothing was recorded — your route is untouched.";
-    showError("Video export isn't available here — GIF and poster export still work. "+support.guidance);
+    exportNote.textContent=guidance+" Nothing was recorded — your route is untouched.";
+    showError("Video export isn't available here — GIF and poster export still work. "+guidance);
     recDoneCallback=null;
     if(onDone) onDone({ error:"unsupported" });
     return;
@@ -1465,7 +1632,7 @@ function startExport(job,onDone){
   setCanvasScale(job.scale); render();
   recResolution=canvas.width+"x"+canvas.height; recTheme=state.theme;
   var stream;
-  try{ stream=canvas.captureStream(30); } /* 30 fps floor for every export */
+  try{ stream=canvas.captureStream(60); } /* 60 fps realtime capture (music/SFX or no WebCodecs) */
   catch(err){
     setCanvasScale(1); render();
     var msg="This browser blocked canvas recording. Export a GIF or poster frame instead, or try the latest Safari/Chrome on desktop for video.";
@@ -1509,7 +1676,7 @@ function startExport(job,onDone){
   setExportControlsDisabled(true);
   exportNote.textContent = canvasScale>=4
     ? "Recording in 4K (2160 × 3840) at "+recSpeed+"× — about "+fmtTime(timeline.total/recSpeed)+". Keep this tab in front until it finishes. Expect a large file; if it stutters on your phone, cancel and use 1080 × 1920 instead."
-    : "Recording your Wanderloop at "+recSpeed+"× — about "+fmtTime(timeline.total/recSpeed)+". Keep this tab in front until it finishes.";
+    : "Recording at "+recSpeed+"× — about "+fmtTime(timeline.total/recSpeed)+". Keep this tab in front until it finishes.";
   try{ recorder.start(250); }
   catch(err){
     state.recording=false; recBadge.classList.remove("on");
@@ -1530,9 +1697,12 @@ exportBtn.addEventListener("click",function(){
 });
 document.getElementById("cancelExportBtn").addEventListener("click",function(){
   if(!state.recording) return;
-  recCancelled=true; finishRecording();
+  recCancelled=true;
+  if(frameExporting) return; /* frame loop notices and cleans up */
+  finishRecording();
 });
 function finishRecording(){
+  if(frameExporting) return;
   state.playing=false;
   if(recorder && recorder.state!=="inactive") recorder.stop();
 }
@@ -1554,6 +1724,12 @@ function saveRecording(){
   }
   var ext=recMime.indexOf("mp4")>-1?"mp4":"webm";
   var blob=new Blob(recChunks,{type:recMime.split(";")[0]});
+  deliverExport(blob,ext);
+  exportNote.textContent = ext==="mp4"
+    ? "Done! Your "+recSpeed+"× MP4 (~"+fmtTime(timeline.total/recSpeed)+") is ready for TikTok / Reels — add a trending sound when you post."
+    : "Done! Saved as a "+recSpeed+"× WebM (~"+fmtTime(timeline.total/recSpeed)+"; this browser can't record MP4). Most editors accept it; if TikTok won't, convert it free at cloudconvert.com or export from Safari/Chrome for MP4.";
+}
+function deliverExport(blob,ext){
   var url=URL.createObjectURL(blob);
   var name=exportFilename(ext,recSpeed);
   var a=document.createElement("a");
@@ -1567,10 +1743,273 @@ function saveRecording(){
     sfx:state.sfxOn?"yes":"no" });
   if(recDoneCallback){ var cb=recDoneCallback; recDoneCallback=null; cb({ blob:blob,name:name,url:url }); }
   else a.click();
-  exportNote.textContent = ext==="mp4"
-    ? "Done! Your "+recSpeed+"× MP4 (~"+fmtTime(timeline.total/recSpeed)+") is ready for TikTok / Reels — add a trending sound when you post."
-    : "Done! Saved as a "+recSpeed+"× WebM (~"+fmtTime(timeline.total/recSpeed)+"; this browser can't record MP4). Most editors accept it; if TikTok won't, convert it free at cloudconvert.com or export from Safari/Chrome for MP4.";
 }
+/* ================= FRAME-ACCURATE 60 FPS EXPORT =================
+   Silent exports render frame-by-frame through WebCodecs: every output
+   frame is drawn at its exact timeline instant (i/60 x speed) and
+   encoded with an explicit timestamp, then muxed into an MP4 here.
+   A slow device just takes longer to render — the finished video is
+   always exactly timeline/speed long at a true 60 fps, with no dropped
+   or duplicated frames and no realtime stretch. Exports with music or
+   SFX still record in realtime (audio can't be frame-stepped), now at
+   60 fps capture instead of 30. Browsers without WebCodecs fall back
+   to that same realtime path. */
+var frameExporting=false, exportStarting=false;
+function frameExportAvailable(){
+  return typeof VideoEncoder!=="undefined"&&typeof VideoFrame!=="undefined"
+    &&typeof EncodedVideoChunk!=="undefined"
+    &&typeof VideoEncoder.isConfigSupported==="function";
+}
+function yieldMacrotask(){
+  return new Promise(function(resolve){
+    if(typeof MessageChannel!=="undefined"){
+      var ch=new MessageChannel();
+      ch.port1.onmessage=function(){ resolve(); };
+      ch.port2.postMessage(0);
+    } else setTimeout(resolve,0);
+  });
+}
+function waitEncoderDrain(encoder,target){
+  return new Promise(function(resolve){
+    function check(){
+      if(encoder.encodeQueueSize<=target){ resolve(); return; }
+      setTimeout(check,16);
+    }
+    check();
+  });
+}
+/* H.264 level must cover the frame size at 60 fps (1080x1920 needs
+   4.2, 2160x3840 needs 5.2); try high to low, first supported wins. */
+function pickAvcConfig(w,h,bitrate){
+  var levels=["avc1.640034","avc1.640033","avc1.64002a","avc1.640028","avc1.64001f","avc1.42001f"];
+  function attempt(i){
+    if(i>=levels.length) return Promise.resolve(null);
+    var config={ codec:levels[i],width:w,height:h,bitrate:bitrate,framerate:60,
+                 avc:{ format:"avc" },latencyMode:"quality" };
+    return VideoEncoder.isConfigSupported(config).then(function(result){
+      return result&&result.supported ? (result.config||config) : attempt(i+1);
+    },function(){ return attempt(i+1); });
+  }
+  return attempt(0);
+}
+/* ---- minimal MP4 muxer (single H.264 track, one chunk) ---- */
+function mp4Bytes(parts){
+  var total=0,i;
+  for(i=0;i<parts.length;i++) total+=parts[i].length;
+  var out=new Uint8Array(total), off=0;
+  for(i=0;i<parts.length;i++){ out.set(parts[i],off); off+=parts[i].length; }
+  return out;
+}
+function mp4U8(v){ return new Uint8Array([v&255]); }
+function mp4U16(v){ return new Uint8Array([(v>>8)&255,v&255]); }
+function mp4U32(v){
+  return new Uint8Array([(v>>>24)&255,(v>>>16)&255,(v>>>8)&255,v&255]);
+}
+function mp4Str(str){
+  var out=new Uint8Array(str.length);
+  for(var i=0;i<str.length;i++) out[i]=str.charCodeAt(i)&255;
+  return out;
+}
+function mp4Box(type,payload){
+  return mp4Bytes([mp4U32(payload.length+8),mp4Str(type),payload]);
+}
+function mp4FullBox(type,version,flags,payload){
+  return mp4Box(type,mp4Bytes([
+    new Uint8Array([version,(flags>>16)&255,(flags>>8)&255,flags&255]),payload]));
+}
+var MP4_MATRIX=[0x00010000,0,0,0,0x00010000,0,0,0,0x40000000];
+function mp4Matrix(){
+  return mp4Bytes(MP4_MATRIX.map(mp4U32));
+}
+function muxMp4(samples,keyframes,avcC,w,h,fps,timestampsUs){
+  var frames=samples.length;
+  var durationMs=Math.round(frames*1000/fps);
+  var ftyp=mp4Box("ftyp",mp4Bytes([
+    mp4Str("isom"),mp4U32(512),mp4Str("isom"),mp4Str("iso2"),
+    mp4Str("avc1"),mp4Str("mp41")]));
+  var mdatPayload=0,i;
+  for(i=0;i<frames;i++) mdatPayload+=samples[i].length;
+  var largeMdat=mdatPayload+8>0xffffffff;
+  var mdatHeader=largeMdat
+    ? mp4Bytes([mp4U32(1),mp4Str("mdat"),
+                mp4U32(Math.floor((mdatPayload+16)/4294967296)),
+                mp4U32((mdatPayload+16)>>>0)])
+    : mp4Bytes([mp4U32(mdatPayload+8),mp4Str("mdat")]);
+  var chunkOffset=ftyp.length+mdatHeader.length;
+  var mvhd=mp4FullBox("mvhd",0,0,mp4Bytes([
+    mp4U32(0),mp4U32(0),mp4U32(1000),mp4U32(durationMs),
+    mp4U32(0x00010000),mp4U16(0x0100),mp4U16(0),
+    mp4U32(0),mp4U32(0),mp4Matrix(),
+    mp4U32(0),mp4U32(0),mp4U32(0),mp4U32(0),mp4U32(0),mp4U32(0),
+    mp4U32(2)]));
+  var tkhd=mp4FullBox("tkhd",0,7,mp4Bytes([
+    mp4U32(0),mp4U32(0),mp4U32(1),mp4U32(0),mp4U32(durationMs),
+    mp4U32(0),mp4U32(0),mp4U16(0),mp4U16(0),mp4U16(0),mp4U16(0),
+    mp4Matrix(),mp4U32(w*65536),mp4U32(h*65536)]));
+  var mdhd=mp4FullBox("mdhd",0,0,mp4Bytes([
+    mp4U32(0),mp4U32(0),mp4U32(fps),mp4U32(frames),mp4U16(0x55c4),mp4U16(0)]));
+  var hdlr=mp4FullBox("hdlr",0,0,mp4Bytes([
+    mp4U32(0),mp4Str("vide"),mp4U32(0),mp4U32(0),mp4U32(0),
+    mp4Str("VideoHandler\0")]));
+  var vmhd=mp4FullBox("vmhd",0,1,mp4Bytes([
+    mp4U16(0),mp4U16(0),mp4U16(0),mp4U16(0)]));
+  var dinf=mp4Box("dinf",mp4FullBox("dref",0,0,mp4Bytes([
+    mp4U32(1),mp4FullBox("url ",0,1,new Uint8Array(0))])));
+  var avc1=mp4Box("avc1",mp4Bytes([
+    new Uint8Array(6),mp4U16(1),mp4U16(0),mp4U16(0),
+    mp4U32(0),mp4U32(0),mp4U32(0),
+    mp4U16(w),mp4U16(h),mp4U32(72*65536),mp4U32(72*65536),
+    mp4U32(0),mp4U16(1),new Uint8Array(32),mp4U16(0x0018),mp4U16(0xffff),
+    mp4Box("avcC",avcC)]));
+  var stsd=mp4FullBox("stsd",0,0,mp4Bytes([mp4U32(1),avc1]));
+  var stts=mp4FullBox("stts",0,0,mp4Bytes([mp4U32(1),mp4U32(frames),mp4U32(1)]));
+  var stssParts=[mp4U32(keyframes.length)];
+  keyframes.forEach(function(k){ stssParts.push(mp4U32(k)); });
+  var stss=mp4FullBox("stss",0,0,mp4Bytes(stssParts));
+  var stsc=mp4FullBox("stsc",0,0,mp4Bytes([
+    mp4U32(1),mp4U32(1),mp4U32(frames),mp4U32(1)]));
+  var stszParts=[mp4U32(0),mp4U32(frames)];
+  samples.forEach(function(sample){ stszParts.push(mp4U32(sample.length)); });
+  var stsz=mp4FullBox("stsz",0,0,mp4Bytes(stszParts));
+  var stco=chunkOffset>0xffffffff
+    ? mp4FullBox("co64",0,0,mp4Bytes([
+        mp4U32(1),mp4U32(Math.floor(chunkOffset/4294967296)),
+        mp4U32(chunkOffset>>>0)]))
+    : mp4FullBox("stco",0,0,mp4Bytes([mp4U32(1),mp4U32(chunkOffset)]));
+  /* Composition offsets for encoders that emit B-frames (samples arrive
+     in decode order, timestamps are presentation times). Omitted when
+     presentation order already matches decode order. */
+  var stblParts=[stsd,stts];
+  if(timestampsUs&&timestampsUs.length===frames){
+    var offsets=timestampsUs.map(function(ts,i){
+      return Math.round(ts*fps/1000000)-i;
+    });
+    if(offsets.some(function(o){ return o!==0; })){
+      var runs=[];
+      offsets.forEach(function(o){
+        if(runs.length&&runs[runs.length-1][1]===o) runs[runs.length-1][0]++;
+        else runs.push([1,o]);
+      });
+      var cttsParts=[mp4U32(runs.length)];
+      runs.forEach(function(run){
+        cttsParts.push(mp4U32(run[0])); cttsParts.push(mp4U32(run[1]>>>0));
+      });
+      stblParts.push(mp4FullBox("ctts",1,0,mp4Bytes(cttsParts)));
+    }
+  }
+  stblParts.push(stss,stsc,stsz,stco);
+  var stbl=mp4Box("stbl",mp4Bytes(stblParts));
+  var minf=mp4Box("minf",mp4Bytes([vmhd,dinf,stbl]));
+  var mdia=mp4Box("mdia",mp4Bytes([mdhd,hdlr,minf]));
+  var trak=mp4Box("trak",mp4Bytes([tkhd,mdia]));
+  var moov=mp4Box("moov",mp4Bytes([mvhd,trak]));
+  return new Blob([ftyp,mdatHeader].concat(samples).concat([moov]),
+                  { type:"video/mp4" });
+}
+/* Returns a promise for true when the frame export ran (success,
+   cancel or handled error), false when WebCodecs can't encode this
+   size so the caller can fall back to realtime recording. */
+function startFrameExport(job,onDone){
+  recSpeed=job.speed;
+  setCanvasScale(job.scale); render();
+  var w=canvas.width, h=canvas.height;
+  if(w%2||h%2){ setCanvasScale(1); render(); return Promise.resolve(false); }
+  return pickAvcConfig(w,h,exportBitrate(canvasScale)).then(function(config){
+    if(!config){ setCanvasScale(1); render(); return false; }
+    downloadSlot.innerHTML="";
+    recCancelled=false; recMime="video/mp4";
+    recResolution=w+"x"+h; recTheme=state.theme;
+    state.recording=true; frameExporting=true; state.playing=false;
+    recBadge.classList.add("on");
+    document.getElementById("exportProgress").classList.add("on");
+    document.getElementById("cancelExportBtn").style.display="";
+    exportBtn.disabled=true; exportBtn.textContent="● Rendering 60 fps… 0%";
+    setExportControlsDisabled(true);
+    exportNote.textContent="Rendering frame-by-frame at 60 fps ("+w+" × "+h
+      +") — your video will be exactly "+fmtTime(timeline.total/recSpeed)
+      +" at "+recSpeed+"×, however long rendering takes. Keep this tab open until it finishes.";
+    var fps=60;
+    var totalFrames=Math.max(1,Math.ceil(timeline.total/recSpeed*fps));
+    var samples=[], keyframes=[], sampleTimestamps=[], avcC=null, encodeError=null;
+    var encoder=new VideoEncoder({
+      output:function(chunk,meta){
+        if(meta&&meta.decoderConfig&&meta.decoderConfig.description&&!avcC){
+          var desc=meta.decoderConfig.description;
+          avcC=desc instanceof ArrayBuffer ? new Uint8Array(desc.slice(0))
+            : new Uint8Array(desc.buffer.slice(desc.byteOffset,desc.byteOffset+desc.byteLength));
+        }
+        var buf=new Uint8Array(chunk.byteLength);
+        chunk.copyTo(buf);
+        samples.push(buf);
+        sampleTimestamps.push(chunk.timestamp);
+        if(chunk.type==="key") keyframes.push(samples.length);
+      },
+      error:function(err){ encodeError=err; }
+    });
+    function cleanup(){
+      try{ encoder.close(); }catch(e){}
+      frameExporting=false; state.recording=false;
+      recBadge.classList.remove("on");
+      document.getElementById("exportProgress").classList.remove("on");
+      document.getElementById("cancelExportBtn").style.display="none";
+      exportBtn.disabled=false; exportBtn.textContent="⬇ Export video";
+      setExportControlsDisabled(false);
+      setCanvasScale(1); render(); syncTransport();
+    }
+    function finish(){
+      cleanup();
+      if(recCancelled){
+        recCancelled=false;
+        exportNote.textContent="Export cancelled — your route is untouched. Hit Export video when you're ready.";
+        toast("Export cancelled");
+        if(onDone) onDone({ cancelled:true });
+        return true;
+      }
+      if(encodeError||!avcC||samples.length<totalFrames){
+        var msg="Frame-by-frame rendering hit a snag in this browser"
+          +(encodeError&&encodeError.message?" ("+encodeError.message+")":"")
+          +". Try a smaller export size, or export a GIF/poster instead.";
+        exportNote.textContent=msg; showError(msg);
+        if(onDone) onDone({ error:"encode" });
+        return true;
+      }
+      var blob=muxMp4(samples,keyframes,avcC,w,h,fps,sampleTimestamps);
+      deliverExport(blob,"mp4");
+      exportNote.textContent="Done! Your "+recSpeed+"× MP4 is a true 60 fps, exactly "
+        +fmtTime(timeline.total/recSpeed)+" — ready for TikTok / Reels. Add a trending sound when you post.";
+      return true;
+    }
+    try{ encoder.configure(config); }
+    catch(err){ encodeError=err; return finish(); }
+    function step(i){
+      if(recCancelled||encodeError||i>=totalFrames){
+        if(recCancelled||encodeError) return Promise.resolve(finish());
+        return encoder.flush().then(finish,function(err){
+          encodeError=err; return finish();
+        });
+      }
+      state.time=Math.min(i/fps*recSpeed,timeline.total-0.001);
+      render();
+      var frame;
+      try{
+        frame=new VideoFrame(canvas,{
+          timestamp:Math.round(i*1000000/fps),
+          duration:Math.round(1000000/fps) });
+        encoder.encode(frame,{ keyFrame:i%120===0 });
+        frame.close();
+      }catch(err){ encodeError=err; return Promise.resolve(finish()); }
+      var wait=encoder.encodeQueueSize>10
+        ? waitEncoderDrain(encoder,4) : Promise.resolve();
+      if(i%6===0){
+        syncTransport();
+        wait=wait.then(yieldMacrotask);
+      }
+      return wait.then(function(){ return step(i+1); });
+    }
+    return step(0);
+  });
+}
+
 document.getElementById("posterBtn").addEventListener("click",function(){
   if(state.recording){ toast("Wait for the export to finish first"); return; }
   exportingFrame=true;
@@ -2356,19 +2795,6 @@ document.getElementById("styleResetBtn").addEventListener("click",function(){
   applyTheme(state.theme); syncStyleControls(); scheduleAutosave(); render();
   toast("Back to theme colours");
 });
-/* ---- watermark toggle (default ON, saved with settings) ---- */
-function syncWatermarkToggle(){
-  var b=document.getElementById("watermarkToggle");
-  if(b) b.setAttribute("aria-pressed",!!state.watermark);
-}
-document.getElementById("watermarkToggle").addEventListener("click",function(){
-  state.watermark=!state.watermark;
-  syncWatermarkToggle(); scheduleAutosave(); render();
-  toast(state.watermark
-    ? "Watermark on — exports get a small “✈ Wanderloop” mark"
-    : "Watermark off — exports stay clean");
-});
-syncWatermarkToggle();
 /* ---- hero actions ---- */
 document.getElementById("startMineBtn").addEventListener("click",function(){
   trackRouteStarted();
@@ -2464,7 +2890,7 @@ function serializeRoute(){
     aspect:state.aspect,exportFormat:state.exportFormat,reducedMotion:!!state.reducedMotion,
     mapMode:state.mapMode,font:state.font,
     textColor:state.textColor,accentColor:state.accentColor,bgColor:state.bgColor,
-    sfxOn:state.sfxOn,sfxVolume:state.sfxVolume,watermark:!!state.watermark,
+    sfxOn:state.sfxOn,sfxVolume:state.sfxVolume,watermark:false,
     music:{ volume:music.volume,offset:music.offset,beatSync:music.beatSync,muted:music.muted },
     stops:state.stops.map(function(s){
       var photos=(s.photos&&s.photos.length?s.photos:(s.photoMeta||[])).slice(0,3).map(function(ph){
@@ -2498,8 +2924,7 @@ function applyRouteData(data){
   state.textColor=cleanColor(data.textColor);
   state.accentColor=cleanColor(data.accentColor);
   state.bgColor=cleanColor(data.bgColor);
-  state.watermark=(data.v>=5||data.fromShare)?data.watermark===true:true;
-  if(typeof syncWatermarkToggle==="function") syncWatermarkToggle();
+  state.watermark=false; /* old saves/share links can't resurrect the tag */
   if(data.v>=5&&typeof data.sfxOn==="boolean") state.sfxOn=data.sfxOn;
   else if(!(data.v>=5)) state.sfxOn=false;
   if(typeof syncSfxControls==="function") syncSfxControls();
@@ -2583,7 +3008,7 @@ function encodeShareData(data){
   var compact={ v:3,tid:uuidToCompact(data.tripId),y:data.year,t:data.title,n:data.name,th:data.theme,a:data.aspect,f:data.exportFormat,
     sp:data.speed,es:data.exportSpeed,u:data.units,mm:data.mapMode,
     fo:data.font,tc:data.textColor,ac:data.accentColor,bc:data.bgColor,
-    o:[data.showCard?1:0,data.showLabels?1:0,data.showDates?1:0,data.watermark?1:0],wm:data.watermark?1:0,
+    o:[data.showCard?1:0,data.showLabels?1:0,data.showDates?1:0,0],wm:0,
     s:data.stops.map(function(s){ return [uuidToCompact(s.id),s.placeId||"",s.name,s.country,s.flag,Math.round(s.lat*1000)/1000,Math.round(s.lng*1000)/1000,s.date||"",s.mode||"plane",s.endDate||"",s.code||"",s.displayName||""]; }) };
   return bytesToBase64Url(new TextEncoder().encode(JSON.stringify(compact)));
 }
@@ -2600,7 +3025,7 @@ function decodeShareData(code){
     mapMode:compact.mm,font:compact.fo,
     textColor:compact.tc,accentColor:compact.ac,bgColor:compact.bc,
     showCard:!compact.o||compact.o[0]!==0, showLabels:!compact.o||compact.o[1]!==0, showDates:!!(compact.o&&compact.o[2]),
-    watermark:compact.wm===undefined?true:!!compact.wm,
+    watermark:false,
     stops:compact.s.filter(function(a){ return Array.isArray(a); })
       .map(function(a){
         if(compact.v>=3) return { id:compactToUuid(a[0]),placeId:a[1]||null,
@@ -4805,7 +5230,7 @@ else setTimeout(lazyInit,60);
 if(/[?&]embed=1/.test(window.location.search||"")) document.body.classList.add("embed");
 var restoredFrom=initRouteSource();
 applyTheme(state.theme); syncToggles(); syncMapControls(); syncStyleControls(); syncSfxControls();
-syncWatermarkToggle(); applySiteConfig(); showExportSupport();
+applySiteConfig(); showExportSupport();
 setAspect(state.aspect,true); syncFormatControls();
 renderStops();
 syncSpeedControls();
