@@ -1838,6 +1838,28 @@ function updateExportEstimate(){
       sfxNote.classList.add("on");
     } else { sfxNote.textContent=""; sfxNote.classList.remove("on"); }
   }
+  /* 4K (2160 × 3840 at 9:16) is opt-in — 1080 × 1920 stays the
+     default — so warn before exporting, not after: roughly double
+     the HD file size at the 12 Mbps 4K bitrate, and a much longer
+     render (4x the pixels per frame). GIFs cap at 480px, so the
+     warning only applies to video. */
+  var note4k=document.getElementById("export4kNote");
+  if(note4k){
+    var scale4k=chosenScale();
+    if(state.exportFormat!=="gif"&&scale4k>=4){
+      var w4k=Math.round(W*scale4k), h4k=Math.round(H*scale4k);
+      var mb4k=state.stops.length>=2
+        ? "~"+Math.max(1,Math.round((exportBitrate(scale4k)+(hasAudio?128000:0))
+            *(timeline.total/state.exportSpeed)/8/1048576))+" MB file"
+        : "a much larger file";
+      note4k.textContent="⚠ 4K ("+w4k+" × "+h4k+") means "+mb4k
+        +" — about double the HD size — and a noticeably longer render:"
+        +" minutes on a phone, and older devices may stutter or run out of memory."
+        +" Keep this tab in front while it renders. TikTok/Reels recompress uploads,"
+        +" so 1080 × 1920 HD usually looks the same there.";
+      note4k.classList.add("on");
+    } else { note4k.textContent=""; note4k.classList.remove("on"); }
+  }
   if(state.stops.length<2){ el.textContent=""; return; }
   el.textContent = state.exportFormat==="gif"
     ? "GIF will run about "+fmtTime(timeline.total/state.exportSpeed)+" at "+state.exportSpeed+"× · 8 fps, max 480px, silent"
@@ -2017,7 +2039,7 @@ function startExport(job,onDone){
   exportBtn.disabled=true; exportBtn.textContent="● Recording… 0%";
   setExportControlsDisabled(true);
   exportNote.textContent = (canvasScale>=4
-    ? "Recording in 4K (2160 × 3840) at "+recSpeed+"× — about "+fmtTime(timeline.total/recSpeed)+". Keep this tab in front until it finishes. Expect a large file; if it stutters on your phone, cancel and use 1080 × 1920 instead."
+    ? "Recording in 4K ("+canvas.width+" × "+canvas.height+") at "+recSpeed+"× — about "+fmtTime(timeline.total/recSpeed)+". Keep this tab in front until it finishes. Expect a large file; if it stutters on your phone, cancel and use 1080 × 1920 instead."
     : "Recording at "+recSpeed+"× — about "+fmtTime(timeline.total/recSpeed)+". Keep this tab in front until it finishes.")
     +((hasMusic||state.sfxOn)
       ? " Sound records in real time, so this takes the full "+fmtTime(timeline.total/recSpeed)+" and may drop frames on a slower device."
@@ -2272,7 +2294,10 @@ function startFrameExport(job,onDone){
     setExportControlsDisabled(true);
     exportNote.textContent="Rendering frame-by-frame at 60 fps ("+w+" × "+h
       +") — your video will be exactly "+fmtTime(timeline.total/recSpeed)
-      +" at "+recSpeed+"×, however long rendering takes. Keep this tab open until it finishes.";
+      +" at "+recSpeed+"×, however long rendering takes. Keep this tab open until it finishes."
+      +((w>=2160||h>=2160)
+        ? " 4K takes a while and makes a large file — progress and an ETA update below as it goes."
+        : "");
     var fps=60;
     var totalFrames=Math.max(1,Math.ceil(timeline.total/recSpeed*fps));
     var samples=[], keyframes=[], sampleTimestamps=[], avcC=null, encodeError=null;
