@@ -366,4 +366,37 @@
   .kofi-card-text b{ display:block; font-size:14px; font-weight:900; color:var(--navy); }
   .kofi-card-text span{ display:block; font-size:12px; font-weight:600; color:var(--muted); line-height:1.5; margin-top:2px; }
   @media (prefers-reduced-motion: reduce){ .kofi-btn{ transition:none; } }
+  /* ---- bugfix round: places hint, paste confirm, SFX export note ---- */
+  .places-hint{ margin-top:8px; }
+  .places-hint:empty{ display:none; }
+  .paste-confirm{ display:none; margin-top:10px; border:1.5px solid var(--peach-deep); background:#FFF7FA;
+    border-radius:14px; padding:12px 14px; font-size:13px; font-weight:700; color:var(--navy); line-height:1.55; }
+  .paste-confirm.on{ display:block; }
+  .paste-confirm .route-actions{ margin-top:10px; }
+  .export-sfx-note{ display:none; background:#FFF8E6; border:1.5px solid #F2D492; color:#7A5510;
+    border-radius:14px; padding:11px 14px; font-size:12.5px; font-weight:700; line-height:1.55; margin:10px 0 0; text-align:left; }
+  .export-sfx-note.on{ display:block; }
+  /* ---- mobile first screen: compact hero so the film preview is
+     visible without scrolling past the examples ---- */
+  @media(max-width:640px){
+    .wrap{ padding:10px 12px 44px; }
+    .hero{ padding:2px 2px 0; }
+    .hero .pill{ font-size:10px; padding:5px 11px; }
+    .hero h1{ font-size:31px; line-height:1.02; margin:8px 0 5px; }
+    .hero p{ font-size:13px; line-height:1.45; max-width:340px; }
+    .hero-actions{ margin-top:11px; gap:7px; }
+    .hero-actions .btn{ min-height:43px; padding:0 15px; font-size:13px; }
+    .examples{ margin-top:11px; gap:7px; }
+    .example-preview-card{ padding:6px; }
+    .example-preview-card canvas{ aspect-ratio:16/10; }
+    .example-preview-card b{ font-size:11px; margin-top:6px; }
+    .example-preview-card span{ display:none; }
+    .credit{ margin-top:7px; font-size:11.5px; }
+    .studio{ margin-top:13px; gap:14px; }
+    .phone[data-aspect="9:16"]{ width:min(100%,430px,calc(60svh*9/16)); }
+    .phone[data-aspect="1:1"]{ width:min(100%,430px,60svh); }
+    .speed-pills{ gap:5px; margin-top:8px; }
+    .speed-pill{ min-height:37px; padding:0 11px; font-size:12px; }
+    .panel{ padding:15px; }
+  }
 
