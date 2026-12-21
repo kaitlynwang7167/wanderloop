@@ -10,15 +10,13 @@ const SITE_URL = "https://kaitlynwang7167.github.io/wanderloop/";
 /* Ko-fi support page — drives the footer + post-export "Buy me a coffee"
    buttons (hrefs in the markup match this, so they work even before JS). */
 const KOFI_URL = "https://ko-fi.com/wanderloop";
-/* Optional accounts backend (the downloadable Cloudflare Worker + D1).
-   Set this to the deployed worker URL to turn sign-up/sync on for every
-   visitor; leave "" and the page stays local-only (visitors can still
-   paste their own backend URL in the Cloud account panel). Sign-up is
+/* Optional accounts service URL. Set this to turn sign-up/sync on for
+   every visitor; leave "" and the page stays local-only. Sign-up is
    never required or pushed — the maker works fully without an account. */
 const ACCOUNTS_BACKEND_URL = "";
 /* Optional email-capture endpoint ("save my trips / get launch updates").
    When set, the page POSTs {email,source,consent,consentAt} JSON here.
-   When empty, captures use the accounts backend's /waitlist route if one
+   When empty, captures use the accounts service's /waitlist route if one
    is configured, and otherwise stay in this browser only. Emails are
    NEVER sent to the anonymous metrics counter below. */
 const WAITLIST_ENDPOINT = "";
@@ -2323,7 +2321,7 @@ document.getElementById("loadRouteInput").addEventListener("change",function(e){
    links omit even the metadata. Old payloads (no IDs) are upgraded on load:
    stops get fresh UUIDs and placeIds are re-derived from the dataset, so
    pre-UUID share links and route files keep working. */
-var AUTOSAVE_KEY="twm-autosave-v1", STATS_KEY_KEY="twm-stats-key";
+var AUTOSAVE_KEY="twm-autosave-v1";
 var autosaveReady=false, autosaveTimer=null;
 /** @returns {RouteData} Serializable route (never photos/music files). */
 function serializeRoute(){
@@ -2955,60 +2953,6 @@ document.getElementById("musicInput").addEventListener("change",function(e){
   var file=e.target.files&&e.target.files[0]; e.target.value="";
   if(file) loadMusicFile(file);
 });
-/* ---- music sync self-test: synthetic 120 BPM click track through the
-   real pipeline (load -> decode -> detect -> nudge -> export stream) ---- */
-function clickTrackWavBlob(){
-  var sr=22050, dur=8, n=sr*dur, data=new Float32Array(n), truth=[];
-  for(var t=0.5;t<dur;t+=0.5){
-    truth.push(t);
-    var start=Math.floor(t*sr);
-    for(var i=0;i<sr*0.12&&start+i<n;i++){
-      var tt=i/sr;
-      data[start+i]+=Math.sin(2*Math.PI*160*tt)*Math.exp(-tt*28)*0.9;
-    }
-  }
-  var buf=new ArrayBuffer(44+n*2), v=new DataView(buf);
-  function wstr(off,str){ for(var i=0;i<str.length;i++) v.setUint8(off+i,str.charCodeAt(i)); }
-  wstr(0,"RIFF"); v.setUint32(4,36+n*2,true); wstr(8,"WAVEfmt ");
-  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
-  v.setUint32(24,sr,true); v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
-  wstr(36,"data"); v.setUint32(40,n*2,true);
-  for(var j=0;j<n;j++) v.setInt16(44+j*2,clamp(data[j],-1,1)*32767,true);
-  return { blob:new Blob([buf],{type:"audio/wav"}),truth:truth };
-}
-document.getElementById("musicTestBtn").addEventListener("click",function(){
-  var out=document.getElementById("musicTestStatus");
-  out.textContent="🧪 Running music sync test — generating 120 BPM click track…";
-  var made=clickTrackWavBlob();
-  var file=new File([made.blob],"click-track-120bpm.wav",{type:"audio/wav"});
-  loadMusicFile(file).then(function(res){
-    var matched=0, maxErr=0;
-    made.truth.forEach(function(t){
-      var best=Infinity;
-      res.onsets.forEach(function(o){ best=Math.min(best,Math.abs(o-t)); });
-      if(best<0.08){ matched++; maxErr=Math.max(maxErr,best); }
-    });
-    var shifts=timeline.dwells.slice(0,4).map(function(d,i){
-      return "stop "+(i+1)+" "+(beatShiftFor(i,d.start)>=0?"+":"")+beatShiftFor(i,d.start).toFixed(2)+"s";
-    }).join(" · ");
-    var tracks=0, mimeOk=false;
-    try{
-      ensureSfx();
-      var stream=musicExportStream();
-      tracks=stream?stream.getAudioTracks().length:0;
-      mimeOk=typeof MediaRecorder!=="undefined"&&!!pickMime();
-    }catch(e){}
-    var pass=matched>=made.truth.length-1&&Math.abs(res.bpm-120)<=3&&tracks>0;
-    out.textContent=(pass?"✅ Music sync test passed. ":"⚠️ Music sync test finished with issues. ")
-      +"Detected "+res.onsets.length+" beats, "+matched+"/"+made.truth.length
-      +" within 80ms of the true clicks (max error "+Math.round(maxErr*1000)+"ms), tempo ~"
-      +res.bpm+" BPM (true 120). Photo-pop nudges at current speed: "+shifts
-      +". Export audio track: "+(tracks?"present ✓":"MISSING ✗")
-      +" · recorder format: "+(mimeOk?pickMime().split(";")[0]:"unsupported in this browser")
-      +". The click track is now loaded as your music — Remove it or add your song.";
-    toast(pass?"Music sync test passed ✅":"Music sync test: see details in Music & sound");
-  });
-});
 document.getElementById("musicRemoveBtn").addEventListener("click",function(){
   pauseMusic();
   if(music.url) URL.revokeObjectURL(music.url);
@@ -3192,200 +3136,7 @@ function exportGIF(job){
   captureNext();
 }
 
-/* ============================== STATS DASHBOARD ============================== */
-var statsModal=document.getElementById("statsModal");
-function statsError(msg){
-  var el=document.getElementById("statsError");
-  el.textContent=msg||""; el.classList.toggle("on",!!msg);
-}
-document.getElementById("openStatsBtn").addEventListener("click",function(){
-  try{ document.getElementById("statsKeyInput").value=localStorage.getItem(STATS_KEY_KEY)||""; }catch(e){}
-  statsModal.classList.add("on");
-  document.getElementById("statsKeyInput").focus();
-});
-document.getElementById("statsCloseBtn").addEventListener("click",function(){ statsModal.classList.remove("on"); });
-statsModal.addEventListener("click",function(e){ if(e.target===statsModal) statsModal.classList.remove("on"); });
-document.addEventListener("keydown",function(e){
-  if(e.key==="Escape") statsModal.classList.remove("on");
-});
-document.getElementById("statsFetchBtn").addEventListener("click",function(){
-  var key=document.getElementById("statsKeyInput").value.trim();
-  if(!key){ statsError("Enter your dashboard key first — it is the secret you set on the metrics worker."); return; }
-  try{ localStorage.setItem(STATS_KEY_KEY,key); }catch(e){}
-  statsError("");
-  var btn=this; btn.disabled=true; btn.textContent="Loading…";
-  var base=METRICS_ENDPOINT.replace(/\/event$/,"");
-  fetch(base+"/stats?key="+encodeURIComponent(key),{ credentials:"omit",cache:"no-store" })
-    .then(function(res){
-      if(res.status===401) throw new Error("unauthorized");
-      if(!res.ok) throw new Error("http "+res.status);
-      return res.json();
-    })
-    .then(function(data){ renderStatsDashboard(data); })
-    .catch(function(err){
-      document.getElementById("statsBody").style.display="none";
-      statsError(err.message==="unauthorized"
-        ? "That key was rejected by the counter. Check for typos — the key is stored only in this browser, so fixing it here is enough."
-        : "Couldn't reach the stats counter ("+err.message+"). Check your connection and try again.");
-    })
-    .then(function(){ btn.disabled=false; btn.textContent="Load stats"; });
-});
-var lastStatsData=null;
-function funnelRate(numer,denom){
-  return denom?Math.round((numer||0)/denom*1000)/10:null; /* one decimal */
-}
-function renderStatsDashboard(data){
-  lastStatsData=data;
-  var totals=data.totals||{}, days=data.days||{};
-  var labels={ page_view:"Page views",route_started:"Routes started",stop_added:"Stops added",
-               photo_added:"Photos added",video_exported:"Videos exported",
-               share_clicked:"Share clicks",template_used:"Templates used",globe_used:"Globe used",
-               challenge_created:"Challenge cards",qr_created:"QR codes",
-               embed_copied:"Embeds copied",gallery_submitted:"Gallery submissions",
-               donate_clicked:"Ko-fi clicks",client_error:"Client errors" };
-  var colors={ page_view:"#B7DDF6",route_started:"#FF9EBB",video_exported:"#13294B",client_error:"#D64545" };
-  var errRate=funnelRate(totals.client_error,totals.page_view);
-  document.getElementById("statsTotals").innerHTML=Object.keys(labels).map(function(k){
-    return '<div class="stat"><b>'+(totals[k]||0).toLocaleString()+'</b><span>'+labels[k]+'</span></div>';
-  }).join("")+(totals.route_started
-    ? '<div class="stat"><b>'+Math.round((totals.video_exported||0)/totals.route_started*100)+'%</b><span>Route → export</span></div>' : "");
-  /* health: client_error rate per view, with a plain-English verdict */
-  var per1k=totals.page_view?Math.round((totals.client_error||0)/totals.page_view*1000*10)/10:null;
-  var verdict=errRate===null?["na","No page views yet — rate needs a denominator"]
-    :errRate<0.5?["pass","Healthy — under 0.5% of views hit an error"]
-    :errRate<2?["watch","Watch — 0.5–2% of views hit an error; check recent deploys"]
-    :["bad","Investigate — over 2% of views hit an error"];
-  document.getElementById("statsHealth").innerHTML=
-    '<div class="sync-status" style="margin-top:8px"><span class="verdict '+verdict[0]+'">'
-    +(errRate===null?"—":errRate+"%")+'</span><span>'+verdict[1]+'</span>'
-    +'<span class="sync-meta">'+(per1k===null?"":per1k+" errors / 1,000 views · ")
-    +(totals.client_error||0).toLocaleString()+" errors total</span></div>"
-    +'<p class="hint">One capped, sanitised <code>client_error</code> per affected visit — so this is roughly “share of visits that broke”, not raw exception volume.</p>';
-  /* 30-day stacked bars */
-  var dates=Object.keys(days).sort();
-  var chart=document.getElementById("statsChart"), c=chart.getContext("2d");
-  var cw=chart.width, ch=chart.height, padL=34, padB=24, padT=14;
-  c.clearRect(0,0,cw,ch);
-  var series=Object.keys(colors);
-  var max=1;
-  dates.forEach(function(d){
-    var sum=series.reduce(function(a,k){ return a+(days[d][k]||0); },0);
-    if(sum>max) max=sum;
-  });
-  c.strokeStyle="#C9E2F4"; c.fillStyle="#5B7A99"; c.font="700 11px Montserrat, sans-serif"; c.textAlign="right";
-  [0,0.5,1].forEach(function(f){
-    var y=padT+(ch-padT-padB)*(1-f);
-    c.beginPath(); c.moveTo(padL,y); c.lineTo(cw-8,y); c.stroke();
-    c.fillText(String(Math.round(max*f)),padL-6,y+4);
-  });
-  var slot=(cw-padL-12)/Math.max(1,dates.length), barW=Math.max(3,slot*0.68);
-  dates.forEach(function(d,i){
-    var x=padL+6+i*slot, yBase=ch-padB;
-    series.forEach(function(k){
-      var v=days[d][k]||0; if(!v) return;
-      var bh=(ch-padT-padB)*v/max;
-      c.fillStyle=colors[k]; c.fillRect(x,yBase-bh,barW,bh);
-      yBase-=bh;
-    });
-    if(i%7===0||i===dates.length-1){
-      c.fillStyle="#5B7A99"; c.textAlign="center";
-      c.fillText(d.slice(5),x+barW/2,ch-8);
-    }
-  });
-  document.getElementById("statsLegend").innerHTML=series.map(function(k){
-    return '<span><i style="background:'+colors[k]+'"></i>'+labels[k]+'</span>';
-  }).join("");
-  /* trends: last 7 recorded days vs the 7 before them */
-  function sumDays(list,key){
-    return list.reduce(function(a,d){ return a+((days[d]||{})[key]||0); },0);
-  }
-  var last7=dates.slice(-7), prev7=dates.slice(-14,-7);
-  var trendKeys=["page_view","route_started","video_exported","share_clicked","client_error"];
-  document.getElementById("statsTrends").innerHTML=trendKeys.map(function(k){
-    var cur=sumDays(last7,k), prev=sumDays(prev7,k);
-    var delta=prev?Math.round((cur-prev)/prev*100):null;
-    var cls=delta===null||delta===0?"trend-flat"
-      :(k==="client_error"?delta<0:delta>0)?"trend-up":"trend-down";
-    var arrow=delta===null?"—":delta>0?"▲ "+delta+"%":delta<0?"▼ "+Math.abs(delta)+"%":"● 0%";
-    return '<div class="funnel-row"><span>'+labels[k]+'</span>'
-      +'<span style="font-weight:700;color:var(--muted)">'+prev.toLocaleString()+' → '+cur.toLocaleString()+'</span>'
-      +'<span class="funnel-num '+cls+'">'+arrow+'</span></div>';
-  }).join("")+'<p class="hint">'+(prev7.length<7
-    ?"Only "+dates.length+" day(s) of history so far — trends firm up after two full weeks."
-    :"Green = moving the right way (for client errors, down is good).")+'</p>';
-  /* funnel: main chain with step + overall conversion, then side features */
-  function funnelRow(label,denom,numer,overallBase){
-    var rate=funnelRate(numer,denom);
-    var overall=overallBase?funnelRate(numer,overallBase):null;
-    return '<div class="funnel-row"><span>'+esc(label)+'</span>'
-      +'<div class="bar-track"><div class="bar-fill" style="width:'
-      +Math.round(clamp(rate||0,0,100))+'%"></div></div>'
-      +'<span class="funnel-num">'+(rate===null?"—":rate+"%")
-      +'<small>'+(numer||0).toLocaleString()+" of "+(denom||0).toLocaleString()
-      +(overall!==null?" · "+overall+"% of views":"")+'</small></span></div>';
-  }
-  document.getElementById("statsFunnel").innerHTML=
-    funnelRow("Page views → routes started",totals.page_view,totals.route_started,null)
-    +funnelRow("Routes started → videos exported",totals.route_started,totals.video_exported,totals.page_view)
-    +funnelRow("Videos exported → share clicks",totals.video_exported,totals.share_clicked,totals.page_view)
-    +funnelRow("Videos exported → Ko-fi clicks",totals.video_exported,totals.donate_clicked,totals.page_view)
-    +funnelRow("Routes started → stops added",totals.route_started,totals.stop_added,null)
-    +funnelRow("Page views → templates used",totals.page_view,totals.template_used,null)
-    +funnelRow("Page views → globe used",totals.page_view,totals.globe_used,null)
-    +funnelRow("Page views → challenge cards",totals.page_view,totals.challenge_created,null)
-    +funnelRow("Page views → QR codes",totals.page_view,totals.qr_created,null)
-    +funnelRow("Page views → embeds copied",totals.page_view,totals.embed_copied,null)
-    +funnelRow("Routes started → gallery submissions",totals.route_started,totals.gallery_submitted,null)
-    +'<p class="hint">Counts are events, not people — one visitor can start several routes or export twice, so a step can read over 100% in a busy week. 13 of the 14 event names are live in the worker allowlist; <code>donate_clicked</code> counts once the worker is redeployed with it added.</p>';
-  /* export sizes */
-  var resKeys=Object.keys(totals).filter(function(k){ return k.indexOf("export_")===0; });
-  var known=["540","720","1080","2160"];
-  known.forEach(function(r){ if(resKeys.indexOf("export_"+r)<0) resKeys.push("export_"+r); });
-  var resMax=Math.max.apply(null,resKeys.map(function(k){ return totals[k]||0; }).concat([1]));
-  var anyRes=resKeys.some(function(k){ return totals[k]>0; });
-  document.getElementById("statsResolutions").innerHTML=resKeys.sort().map(function(k){
-    var v=totals[k]||0;
-    return '<div class="bar-row"><span>'+esc(k.replace("export_",""))+'px wide</span>'
-      +'<div class="bar-track"><div class="bar-fill" style="width:'+Math.round(v/resMax*100)+'%"></div></div>'
-      +'<span style="text-align:right">'+v.toLocaleString()+'</span></div>';
-  }).join("")+(anyRes?"":'<p class="hint">No export sizes recorded yet — sizes are counted from exports made with the current version.</p>');
-  document.getElementById("statsBody").style.display="";
-  statsError("");
-}
-document.getElementById("statsCopyBtn").addEventListener("click",function(){
-  if(!lastStatsData) return;
-  var t=lastStatsData.totals||{};
-  function line(label,numer,denom){
-    var r=funnelRate(numer,denom);
-    return "- "+label+": "+(numer||0).toLocaleString()
-      +(r===null?"":" ("+r+"% of "+(denom||0).toLocaleString()+")");
-  }
-  var text=["Wanderloop stats — "+new Date().toISOString().slice(0,10),
-    line("Page views",t.page_view,null),
-    line("Routes started",t.route_started,t.page_view),
-    line("Videos exported",t.video_exported,t.route_started),
-    line("Share clicks",t.share_clicked,t.video_exported),
-    line("Ko-fi clicks",t.donate_clicked,t.video_exported),
-    line("Client errors",t.client_error,t.page_view),
-    "- Error rate: "+(funnelRate(t.client_error,t.page_view)===null?"—":funnelRate(t.client_error,t.page_view)+"% of views")
-  ].join("\n");
-  if(navigator.clipboard&&navigator.clipboard.writeText)
-    navigator.clipboard.writeText(text).then(function(){ toast("Stats summary copied 📊"); });
-  else toast("Clipboard unavailable in this browser");
-});
-document.getElementById("statsDownloadBtn").addEventListener("click",function(){
-  if(!lastStatsData) return;
-  downloadText("wanderloop-stats-"+new Date().toISOString().slice(0,10)+".json",
-    JSON.stringify(lastStatsData,null,2),"application/json");
-  toast("Stats JSON downloaded 📊");
-});
-
-/* ============================== PWA / INSTALL ==============================
-   Single-file hosting cannot register a service worker (browsers require a
-   separate same-origin .js file, and blob/data-URL workers are refused), so
-   this ships the installability basics inline (manifest, icons, theme
-   colour, install-prompt handling) plus downloadable sw.js + manifest.json
-   for self-hosting, where full offline works. */
+/* ============================== PWA / INSTALL ============================== */
 var deferredInstallPrompt=null;
 window.addEventListener("beforeinstallprompt",function(e){
   e.preventDefault();
@@ -3402,43 +3153,9 @@ document.getElementById("installBtn").addEventListener("click",function(){
     return;
   }
   document.getElementById("pwaStatus").textContent=
-    "No install prompt from this browser/host. On iPhone: Share → Add to Home Screen. On desktop Chrome/Edge: use the install icon in the address bar. For full offline, self-host with the PWA files below (service workers need their own file next to the page).";
+    "On iPhone: Share → Add to Home Screen. On desktop Chrome/Edge: use the install icon in the address bar.";
   toast("See the install note below the button 📱");
 });
-document.getElementById("pwaFilesBtn").addEventListener("click",function(){
-  var manifest=JSON.stringify({
-    name:"Wanderloop",short_name:"Wanderloop",display:"standalone",
-    background_color:"#D9EEFB",theme_color:"#D9EEFB",start_url:".",scope:".",
-    icons:[
-      {src:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAF5klEQVR4nO3du3UbZxCG4Z86KkE1sAgyYQkI3YWZqAolchcKUQITsgezBh43oECO4LNa7wJ7mZl/Zr/3yURTEA4w7953fff3Pz9/NUDUp95vAOiJACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACDtc+83AG0Pj6fJn7+9nkP+/Tsej44e5gZ/zDsENoEQbunwr/3dLVgDINR4oD9+/DX5e1/++PO3P3utCVgDIMzS4Z/6b15rAgJAiDXDP/c7HhEQAMItGf4tv7sFAcDdcMm9ZaCHf8d6LUAAMPfweHI/emOFAGDqMvhRJ7L24kwwTAyX+FWGvzUCSO/+/DL58/fTU+j7uKbK5s4UAkjg/vxiMtDDWCICqTz4F+wDdHR/fvlvaOeW9Htf2/p1L9ZcxDb82fgM7xLDv2O9eUUAHcwNptewWr6uxRGeNRFsCWYNrgUKdm0Y9262eO8v3Br8W0vntWeDI64HIoAOpgbVepv98m9YvK7lpcvZLoYjgE6sdny938OazZ2lQ7p2E8rzsCoBiLp1xMh7SLPcEEMADjIs3a+5ta+wZSd366ByS+QBjQcsYwxTEXz59n3z61U6+ztEAIYidm4tDd+v4vC3xplgM17H8D29n54OcTZ3D06EGVhz/D3TpcJZ3kdPbAIZWXMdTu8rJy0Hv/LmT2sEYGrN0Z+pIYwYJuulPgFgl6jDgF6bOwSA3a4Np8WAMfzzCCCJJUPqdbZ1KwIQ432G1/K6G4Z/GQJYKOpuq72XIUQd2vz4+pz6JN9SBLBAjzO82Y/RE4CInpc3ZI3g4+vzb3+uHAJngq+Y2uaP/LKPsp2dGQHcEP2khbHsEVRe+rdGALMyXdKcKYK313N7Pz2VH/wLApiR7QvOFMFFts9oCwK44vIFZ/mi317PKUOojKNARfU4QnTE+FgDFHXEYeyBAIrKeo6gtVp3xxEAFlm6xvF61qkXAigo69J/PPQVIiCAA7M6arT0NaaOlmWPQDqA7F/OlKX3DQyHNvLw6dSlI5k/Z+kAWvN/jn60a4MeFcIwguyfq+x5gEyXOiy19/Hka19vy2sOVfiMJdcA2ZdKa21dskefS8j4ucsF0PsS5628nh7huVlU4XOWC6C1/pc4W7Ec3KkQLF4/2/VUY1L7ABW2SaeMl/5RD9BSuNxCcg1QWdRQKgx/a0IBHGHprzKUkWQej17p2PQYg+9Hah+gGpXt8J4IANJk9gGAKQSA7nruk7EJhC6y/A8FWQOgiyz3DhAApB0ugGrH+JVlWAscLoDWjneTiwr2AXaqermDst5n6A8TAEv7usYLqsjv8hABVL3JBfOiIjhEAK0d5yYXVb0WYOUDYNPnOHrcPVY+gDGW/rVFf3+lA2Dpj71KB8COL/YqHUBr+Z86gNy4GhTSyq8BgD0IANIIANIIANIIANIIANIIANJKBMAlD/BS5tmgXO4MD+nXACz94Sl9AGMs/WEpdQAs/eEtbQDc54sIaQNojR1f+EsZAJs+iJIygDGW/vCSLgCW/oiULgB2fBEpXQCtcZ8v4nBPMKSlXAMAUQgA0ggA0ggA0ggA0ggA0ggA0sJuiXx4PE3+/O31HPUWgP9xPxE2N/hjhIAeXDeBlg7/2t8FrLgFsGWgiQDRXALYM8hEgEjmAVgMMBEgCodBIc00AMslN2sBRGANAGkEAGkEAGkEAGkEAGmmAVhez8O1QYjAGgDSzAOwWHKz9EcUlzXAngFm+BHJbRNoyyAz/Ijmug+wZqAZfvQQ9mhEbolERjwbFNI4DAppBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABp/wJV9IWzIsvftgAAAABJRU5ErkJggg==",sizes:"192x192",type:"image/png",purpose:"any"},
-      {src:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAYAAAD0eNT6AAATUUlEQVR4nO3dwZXTWNrHYTGHEIiBIOgNIdSys+jZTBSzmcniW1YIbCAHiKEPCbDgWzCm3aZsS7Kk+977f55zZjU0yOWy39+9kuVXn79++z4BAFH+0foAAIDjCQAACCQAACCQAACAQAIAAAIJAAAIJAAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEACAAACCQAACCQAACCQAACAQAIAAAIJAAAIJAAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEACAAACCQAACCQAACCQAACAQAIAAAIJAAAIJAAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEACAAACCQAACCQAACCQAACAQAIAAAIJAAAIJAAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEACAAACCQAACCQAACCQAACAQAIAAAIJAAAIJAAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEACAAACCQAACCQAACCQAACAQAIAAAIJAAAIJAAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEACAAACCQAACCQAACCQAACAQAIAAAIJAAAIJAAAIJAAAIBAr1sfAAAs8e63p1l/7tPH512Po3evPn/99r31QQDANXMH/j2C4O8EAAAlbTX4LwmBHwQAAKXsNfgvpYeAiwABKOOo4X/0v1WRHQAAmms9jBN3A+wAANBU6+Ff5RiOJgAAaKbS4K10LEdwCgCAJh4ZuH/+339v/v9vfv9j9d+dcjpAAABwuDXD/97Qv2ZNDCREgAAA4FBLh//awX9paQiMHgFuBQxASVsN/su/75HTAyNxESAAh5m7+t96+K/5u0e/KFAAAHCICsN/6b8xcgQIAADKOGL4t/i3KhIAAOxuzkq6xUCe82+OugsgAAAgkAAAoLmW2/GppwIEAAC7GmELfYTHcEkAANBUhRV4hWM4mgAAgEACAIDF3v32NGtbfKSt85EeyzQJAAAWOB/8W9wrv9LWe6VjOYIAAGCW8xXw6F+Uk8CXAQFw02hb3/xgBwCAqwz/cdkBAHbx9vnD9OXp/fT2+cOi/+7L0/tdjodlbg1+2/9jEADAZpYOe2qy6s8gAIDdCIK+zBn8Vv/jcA0AsJnW2/eCYz2r/jx2AIChvBQBrcOkMoM/lx0A4BejraTfPn/4+T/+snT477H9/+b3Pzb/O9eqdCxHsAMA4bYeimuu/N/C3H/z/M+l7gwcuer/9PF5mF2G0a5/EAAQyEr4L6ePK6YYZRjzOKcAIMyalfJSvQzU02NMOD0w98t7rtlz9Vth673CMRxNAECIhCG3xEuRMurPqPWqf4St8xEewyWnAGBwIw60LVz7ufSyezFH68G/xJvf/2j2bXyJq/9psgMAw2q9mh1pkPZoy+E/4uoXOwAwnGor/iNCYKvHPEK0VF31z/k0QItdgDmr/1EDyA4ADKbSEKt0LAn2GP5HD78jt+NTt/5PBABwVbXdhD31HCuPXuF/lLkxccRgnvtvjLr6nyYBAEPqeZit8eXp/c//pelh8J+rEAGG/w+uAQCGch4Bc3cwegyHIwZ/6wF4GtRbXReQvuV/6dXnr9++tz4IYB9rt/B7HIhz7f1lQUfcWfCoVf+eAbDmMawNgTWDv3X8HEEAwMDmBMDp3v0jD/1rtn7ce3/PwNHb/XsPwUcez70YeGS1nzD8p0kAwPASbnhTwd47C6MN/5Nq1zCkDP9pchEgxEm9WG5P1yJri09R9HKF/1qVBm6lYzmCAIDBnYa9wb+Pe0P+kQgYefCfqzB4KxzD0ZwCgGJSz8f3aOlwn/u8th78LYfhqKc6KrIDAIWcfz0tta15jub8N62Hf2tHDuTk4T9NdgCgjL0vImM7jwbaS89rlcFfaSju9TOp9BhbEgBQwK2BIgJq2XJ35vTcVhn+01RzOG7186n42FoSANDY3M/qU8dWEfDm3//Z5O/ZUg9Dcm4Q9PBYWhIA0MheF5BxjMub/ix9Pg1/WnMRIDSw1wVkHOf845VLnps3//5PyeFPHgEAB3tkkIuAWtYMf6jCKQA4yB4Xj1HDvee2h8Fv+z+PHQA4gOE/tlt3Wexh+JNJAMDOHhn+l0PF8K/t/Plxrp/qnAKAHW2x8k/+ut5eVfpc/xy2/zO9bn0AMKqttv0N/370NvjJ5hQA7GSroW3496HX4W/1n8sOAOxozQ1izv/bNU6DyBv7MXod/GAHAHa2ZpA/suo/Df53vz0ZTjvz86VnLgKEg8zdCdhqy/+l4WRXYBujDH6/D9kEAByoxbf+XRtW3vzXGWX4T5PfgXQCAA72UgTsfaHfvaFlENw30uA/8bxnEwDQwOU3yR3BV6iuZ/gzIgEAjbT4fP+aQZY8KEYc/CfJzys/CAAItHawJQ2NkYf/NGU9l7xMAECoRwfcqANk9ME/TeM+dywjACDYVsNulIGSMPynaZzni8cIAAi39dDrcbikDP5p6vP5YR8CAJimaZ8h2MOwSRr+09THc8IxBADw057DsNrgSRv8J9WeB9oRAHBD4lfxHjEYWw8hwx8EAFzV4mY9VRw5II8cSqmD/0QAcE4AwAta3K63oqMH5p4DKn34T5MA4O8EAFxo8YU9lbUcnFsMLIP/B8OfSwIAzsz5yl4R0MaaAVbhuKv481//jPzd5ToBAP9zuuBPBLys0jC9FwOVjrWKP//1z2maMn93eZkAgOnXC/5EwHXVhutlDFQ7vgpOw/8k9XeXvxMAMM3b+n9J6hupIduXywCYptzfXf7yj9YHAK2tHf6P/rc9c0FZ/1J/d/mLAIAHJK+iREAfXlr9n4iAbAKAaI+8ASYP/5NPH5+FQOdEQC4BQCzDfzsioKZbq/8Tv8u5BACRDP/tiYD++F3OJgCIY/jvRwT0w+8yAoAoj3y7nzfMeVwXUMOt7X+/y0yTACDIaeWf+BW/LYiAmvzucyIAiHC57b/0NIA3zXVEQC1+jzknAIBdiYDjffr4/MuwN/y5JAAY3qOfc/bG+TjXBbRx+t31O8xLBABDM/xrEQHH8zvMNQKAoT3y5ueNcx8iYF9+vswlABjel6f3i4e54b8vQwra83XARJlzSsDwP5avFt6OsGIJOwBEuTfcDf/jGVrQhgAgjiFfjwiA4zkFQLTzUwLCoD2nA9YTUSxlB4BoPiddi/sFwHEEAPEM/3pEAOxPAAAliYD5/KxYQwAAQCABAJTkgsA+PHq7bdoRAAAda7n9fxr+IqBPr1sfAMAlq//aDPwx2AEA6FSL1f+14S8K+mMHACjF6r8mA348dgAAuGnu8BcJfXErYKAMq//5jtj+XzvQ3VyrD3YAAHjR2kFuJ6APAgAoweofjiUAKM9qgi2N8IVDRx6/XYBxCQC68Pb5gzeUgR2x+r8c/COEQAtLgsBrtjYXAVLatTcQFxmNZe8AmDPoezoFUenz/3N4vdZkB4AuWVmMo8LwP/25HnYEejhG+mAHgLLmDnmri77tFQCPDsqqOwIV7v2/htdpPQKAkta80XiD6U/V4X+uUghUWP2LgHE4BUA5hj+P2HpI9nJqAJYSAJTi3H6OrVfWew9qIfDDI7Ht9V2LAKB7Vv8cOZhbhUCl+BABYxAAlOGNIceWq/9WgzF9R0B4908AUIIvHWGpKgO4wjG04i6BfRMANOfNIMsWq/9qQ/eI6w+qEuH9EgBAVyoPwyq7Ej0Q/u25DwBN+UxxlkdW/z0O1q2udejhsS95LXvt1mAHgGYMf+bqYQC+ZIsdgV4e+9zXpNduHa9bHwCQYe1quJcBeMvpMVS6q+DRDP567ADQhNU/c4ww/M8t3RHo7fFfe216zdZkB4DDGf55lq58ext8S6XsCHi91mYHgG54M8kw+vA/N+KnBk6vU6/X+nwKgEO54U+eJavc0YbhUuc/q/SfBftzCoDyDP/xGXY/pJwaoAanADiMG3/kmTPIDP9f+ZlwBAHAYb48vV+8mrf6H5tBB+24BoAm5uwGGP59u7X6N/ihPTsANLFmN4AxGP5QgwCgKTcOGdO11b/hD3X4FADNnYa9iwTHZfBDPXYAKMMNRMZwufo3/KEmAUAphv9YDH+oyykAYDOn1b/BD/XZAQA2ZfhDH9wHAAAC2QEAgEACAAACCQAACCQAAOiKm4ZtQwAA0I3T8BcBj3MfAADKM/C3ZwcAgNKuDX9R8Bj3AQCgpLkD3i3E17EDAEA5Vvf7swMAQBlrB79dgOXsAABQxtJBbvCvJwAA6JZTBesJAABKWbOqFwLLCQAW8SIDjmBrf38CgNncgQuozHvTMgKAVd4+f/BiA3blVMC+BACzuBMX0III2I8A4K57Lya7AQD9EQBsRgQAe7ALsA8BwE1LX0R2A4AqvBfdJgC4y525gNa8r2xPAHCXigZ65f3rOgHAVWteOCod2IvdyG0JADbjxQZU4uZltwkAXuQFA1RkobEdAcAmvCiBo/hY4DYEAL9Y+kIx/AH6IwD4G5UM9MAuwOMEAA+x+gda8f7zGAHAT+oYGJ33ub8IAFZT30BrS96Hvjy997515nXrA6AGVQyMytB/mR0A3PEP6Nqt9yPvVdfZAQhn5Q+MyOC/zw4Ai3lhAdWc3pec559PAASz+gdGYvAvIwBCrR3+XmAAYxAAABBIAASy+gfg1eev3763PgjaWBIChj/AWOwABDPUAXLZAWCaptu7AUIBYDx2AJim6fqQN/wBxiQA+MkNNAByCAB+cX5HLQDG5BoAAAhkBwAAAgkAAAgkAAAgkAAAgEACAAACCQAACCQAACCQAACAQAIAAAIJAAAIJAAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEACAAACCQAACCQAACCQAACAQAKgU2+fP7Q+BAA6JgA69vb5gxAAYJVXn79++976IFjm2tD/8vT+0OMAoF92AAZiNwCAuewAdGbukLcbAMAtdgAG5foAAG4RAB1ZOtDtAgBwjQDohNU8AFsSAIOy+gfgFgHQAat/ALYmAAZk9Q/APQKgOKt/APYgAAZj9Q/AHAKgMKt/APYiAIpaM/yt/gGYSwAAQCABUJDVPwB7EwAAEEgAFGP1D8ARBEDnDH8A1njd+gD4wUf+ADiSHYCOWf0DsJYAKMDqH4CjCYBOWf0D8AgB0JjVPwAtCAAACCQAGlq7+rf9D8CjBAAABHr1+eu3760Pgvm7AVb/AGzBjYCKOB/sLgwEYG92AAq7DAGrfwC2YgegMLsCAOzFDgAABPIpAAAIJAAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEACAAACCQAACCQAACCQAACAQAIAAAIJAAAIJAAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEACAAACCQAACCQAACDQ69YHUN27355m/blPH593PQ4A2NKrz1+/fW99EJXMHfj3CAIAKhMA/7PV4L8kBACoKD4A9hr8l4QAAJVEXwR41PA/+t8CgHsidwBaD2O7AQC0FrcD0Hr4VzkGALJFBUClwVvpWADIExMAFQduxWMCIENEAFQetJWPDYBxDR8APQzYHo4RgLEMHwAAwK+GDoCeVtY9HSsA/Rs2AHocqD0eMwB9GjYAAIDrhgyAnlfSPR87AP0YMgAAgNuGC4ARVtAjPAYAahsuAACA+wQAAAQSAAAQaKgAGOnc+UiPBYB6hgoAAGAeAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAoKEC4NPH59aHsJmRHgsA9QwVAADAPAIAAAIJAAAINFwAjHDufITHAEBtwwUAAHDfkAHQ8wq652MHoB9DBgAAcNuwAdDjSrrHYwagT8MGwDT1NVB7OlYA+jd0AAAALxs+AHpYWfdwjACMZfgAmKbaA7bysQEwrogAmKaag7biMQGQISYApqnWwK10LADkiQqAaaoxeCscAwDZXn3++u1764No5d1vT4f+ewY/AFXE7QCcO3IgG/4AVBK9A3Bur90Agx+AigTAha1CwOAHoDIBcMfcIDDwAeiJAACAQNEXAQJAKgEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAE+n/8BHXxDOwyuAAAAABJRU5ErkJggg==",sizes:"512x512",type:"image/png",purpose:"any"}
-    ]
-  },null,2);
-  var sw=[
-    "// Wanderloop service worker — place next to index.html when self-hosting,",
-    "// then register it from the page: navigator.serviceWorker.register('sw.js')",
-    "const CACHE='wanderloop-v1';",
-    "const ASSETS=['./','./index.html','data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAF5klEQVR4nO3du3UbZxCG4Z86KkE1sAgyYQkI3YWZqAolchcKUQITsgezBh43oECO4LNa7wJ7mZl/Zr/3yURTEA4w7953fff3Pz9/NUDUp95vAOiJACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACCNACDtc+83AG0Pj6fJn7+9nkP+/Tsej44e5gZ/zDsENoEQbunwr/3dLVgDINR4oD9+/DX5e1/++PO3P3utCVgDIMzS4Z/6b15rAgJAiDXDP/c7HhEQAMItGf4tv7sFAcDdcMm9ZaCHf8d6LUAAMPfweHI/emOFAGDqMvhRJ7L24kwwTAyX+FWGvzUCSO/+/DL58/fTU+j7uKbK5s4UAkjg/vxiMtDDWCICqTz4F+wDdHR/fvlvaOeW9Htf2/p1L9ZcxDb82fgM7xLDv2O9eUUAHcwNptewWr6uxRGeNRFsCWYNrgUKdm0Y9262eO8v3Br8W0vntWeDI64HIoAOpgbVepv98m9YvK7lpcvZLoYjgE6sdny938OazZ2lQ7p2E8rzsCoBiLp1xMh7SLPcEEMADjIs3a+5ta+wZSd366ByS+QBjQcsYwxTEXz59n3z61U6+ztEAIYidm4tDd+v4vC3xplgM17H8D29n54OcTZ3D06EGVhz/D3TpcJZ3kdPbAIZWXMdTu8rJy0Hv/LmT2sEYGrN0Z+pIYwYJuulPgFgl6jDgF6bOwSA3a4Np8WAMfzzCCCJJUPqdbZ1KwIQ432G1/K6G4Z/GQJYKOpuq72XIUQd2vz4+pz6JN9SBLBAjzO82Y/RE4CInpc3ZI3g4+vzb3+uHAJngq+Y2uaP/LKPsp2dGQHcEP2khbHsEVRe+rdGALMyXdKcKYK313N7Pz2VH/wLApiR7QvOFMFFts9oCwK44vIFZ/mi317PKUOojKNARfU4QnTE+FgDFHXEYeyBAIrKeo6gtVp3xxEAFlm6xvF61qkXAigo69J/PPQVIiCAA7M6arT0NaaOlmWPQDqA7F/OlKX3DQyHNvLw6dSlI5k/Z+kAWvN/jn60a4MeFcIwguyfq+x5gEyXOiy19/Hka19vy2sOVfiMJdcA2ZdKa21dskefS8j4ucsF0PsS5628nh7huVlU4XOWC6C1/pc4W7Ec3KkQLF4/2/VUY1L7ABW2SaeMl/5RD9BSuNxCcg1QWdRQKgx/a0IBHGHprzKUkWQej17p2PQYg+9Hah+gGpXt8J4IANJk9gGAKQSA7nruk7EJhC6y/A8FWQOgiyz3DhAApB0ugGrH+JVlWAscLoDWjneTiwr2AXaqermDst5n6A8TAEv7usYLqsjv8hABVL3JBfOiIjhEAK0d5yYXVb0WYOUDYNPnOHrcPVY+gDGW/rVFf3+lA2Dpj71KB8COL/YqHUBr+Z86gNy4GhTSyq8BgD0IANIIANIIANIIANIIANIIANJKBMAlD/BS5tmgXO4MD+nXACz94Sl9AGMs/WEpdQAs/eEtbQDc54sIaQNojR1f+EsZAJs+iJIygDGW/vCSLgCW/oiULgB2fBEpXQCtcZ8v4nBPMKSlXAMAUQgA0ggA0ggA0ggA0ggA0ggA0sJuiXx4PE3+/O31HPUWgP9xPxE2N/hjhIAeXDeBlg7/2t8FrLgFsGWgiQDRXALYM8hEgEjmAVgMMBEgCodBIc00AMslN2sBRGANAGkEAGkEAGkEAGkEAGmmAVhez8O1QYjAGgDSzAOwWHKz9EcUlzXAngFm+BHJbRNoyyAz/Ijmug+wZqAZfvQQ9mhEbolERjwbFNI4DAppBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABpBABp/wJV9IWzIsvftgAAAABJRU5ErkJggg==','data:image/png;base64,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AeiJAACAQNEXAQJAKgEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAE+n/8BHXxDOwyuAAAAABJRU5ErkJggg=='];",
-    "self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));});",
-    "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))));});",
-    "self.addEventListener('fetch',e=>{",
-    "  if(e.request.method!=='GET')return;",
-    "  e.respondWith(caches.match(e.request).then(hit=>hit||fetch(e.request).then(res=>{",
-    "    const copy=res.clone();",
-    "    caches.open(CACHE).then(c=>c.put(e.request,copy));",
-    "    return res;",
-    "  }).catch(()=>caches.match('./index.html'))));",
-    "});"
-  ].join("\n");
-  var mUrl=URL.createObjectURL(new Blob([manifest],{type:"application/json"}));
-  var sUrl=URL.createObjectURL(new Blob([sw],{type:"text/javascript"}));
-  document.getElementById("pwaStatus").innerHTML=
-    'For self-hosting, download <a href="'+mUrl+'" download="manifest.json"><b>manifest.json</b></a> and '
-    +'<a href="'+sUrl+'" download="sw.js"><b>sw.js</b></a>, place them next to index.html, and add '
-    +'<b>navigator.serviceWorker.register("sw.js")</b> — then the app installs and works fully offline.';
-  toast("PWA files ready below ⬇");
-});
-
 /* Small public API — handy for testing and for embedding. */
 window.Wanderloop={
   parseImportText:parseImportText,parseICS:parseICS,
@@ -3446,18 +3163,15 @@ window.Wanderloop={
   generateCaption:generateCaption,encodeGIFBytes:encodeGIFBytes,
   serializeRoute:serializeRoute,parseExif:parseExif,scorePhoto:scorePhoto,
   qrEncode:qrEncode,gcPoint:gcPoint,detectOnsets:detectOnsets,
-  runSelfTests:runSelfTests,examples:EXAMPLES,landRings:LAND.length,
+  examples:EXAMPLES,landRings:LAND.length,
   SITE_URL:SITE_URL,KOFI_URL:KOFI_URL,siteBaseUrl:siteBaseUrl,buildShareLink:buildShareLink,
   detectExportSupport:detectExportSupport,feedbackUrl:feedbackUrl,
   cloudRetryDelay:cloudRetryDelay,cloudQueueUpsert:cloudQueueUpsert,
   cloudQueueSize:function(){ return cloudQueue.length; },
-  funnelRate:funnelRate,perfSnapshot:perfSnapshot,perfVerdict:perfVerdict,
   places:PLACES,placeIdForCity:placeIdForCity,newUuid:newUuid,isUuid:isUuid,
   eventLog:readEventLog,normalizeLibraryData:normalizeLibraryData,
   accounts:{ configured:accountsConfigured,ratePlace:ratePlace,myRatings:myRatings,
-             submitWaitlist:submitWaitlist },
-  buildHeadersFile:buildHeadersFile,buildCiWorkflow:buildCiWorkflow,
-  buildLighthouseConfig:buildLighthouseConfig
+             submitWaitlist:submitWaitlist }
 };
 window.TravelWrapped=window.Wanderloop; /* legacy alias for older embeds/tests */
 
@@ -4237,425 +3951,6 @@ document.getElementById("importLibraryInput").addEventListener("change",function
   reader.readAsText(file);
 });
 
-/* ============================== DEVELOPER: SELF-TESTS + DOWNLOADS ============================== */
-/** Build a minimal JPEG with EXIF GPS (Paris) + DateTimeOriginal, for tests.
-    @returns {ArrayBuffer} */
-function syntheticExifJpeg(){
-  var bytes=[];
-  function push16(v){ bytes.push((v>>8)&255,v&255); }
-  function push32le(v){ bytes.push(v&255,(v>>8)&255,(v>>16)&255,(v>>24)&255); }
-  function push16le(v){ bytes.push(v&255,(v>>8)&255); }
-  /* TIFF layout (little-endian), offsets from TIFF start:
-     0 header(8) · 8 IFD0(2+2*12+4=30) · 38 ExifIFD(2+12+4=18) ·
-     56 GPSIFD(2+4*12+4=54) · 110 datetime(20) · 130 lat rationals(24) · 154 lng rationals(24) */
-  var tiff=[];
-  function t16(v){ tiff.push(v&255,(v>>8)&255); }
-  function t32(v){ tiff.push(v&255,(v>>8)&255,(v>>16)&255,(v>>24)&255); }
-  t16(0x4949); t16(42); t32(8);
-  t16(2);
-  t16(0x8769); t16(4); t32(1); t32(38);
-  t16(0x8825); t16(4); t32(1); t32(56);
-  t32(0);
-  t16(1);
-  t16(0x9003); t16(2); t32(20); t32(110);
-  t32(0);
-  t16(4);
-  t16(1); t16(2); t32(2); tiff.push(0x4E,0,0,0);            /* "N" */
-  t16(2); t16(5); t32(3); t32(130);
-  t16(3); t16(2); t32(2); tiff.push(0x45,0,0,0);            /* "E" */
-  t16(4); t16(5); t32(3); t32(154);
-  t32(0);
-  "2026:03:08 12:30:00\0".split("").forEach(function(ch){ tiff.push(ch.charCodeAt(0)); });
-  [[48,1],[51,1],[2940,100]].forEach(function(r){ t32(r[0]); t32(r[1]); });  /* 48°51'29.4" */
-  [[2,1],[17,1],[4020,100]].forEach(function(r){ t32(r[0]); t32(r[1]); });   /* 2°17'40.2" */
-  bytes.push(0xFF,0xD8,0xFF,0xE1);
-  push16(tiff.length+8);
-  "Exif\0\0".split("").forEach(function(ch){ bytes.push(ch.charCodeAt(0)); });
-  return new Uint8Array(bytes.concat(tiff)).buffer;
-}
-/** @returns {Array<{name:string,pass:boolean,detail:string}>} */
-function runSelfTests(){
-  var results=[];
-  function check(name,fn){
-    try{ var d=fn(); results.push({ name:name,pass:true,detail:d||"" }); }
-    catch(e){ results.push({ name:name,pass:false,detail:e.message }); }
-  }
-  function assert(cond,msg){ if(!cond) throw new Error(msg||"assertion failed"); }
-  check("Share link encode → decode round-trip",function(){
-    var data=serializeRoute(), back=decodeShareData(encodeShareData(data));
-    assert(back.stops.length===data.stops.length,"stop count changed");
-    if(data.stops.length) assert(back.stops[0].name===data.stops[0].name,"first stop changed");
-    return data.stops.length+" stops";
-  });
-  check("Import parser: codes, cities, dates, transport",function(){
-    var stops=parseImportText("Fri, Mar 8, 2026 flight JFK to CDG, then train to Amsterdam on Mar 15, 2026");
-    assert(stops.length===3,"expected 3 stops, got "+stops.length);
-    assert(stops[1].name==="Paris","CDG should be Paris");
-    assert(stops[1].mode==="train","Paris leg should be train");
-    return stops.map(function(s){ return s.name; }).join(" → ");
-  });
-  check("ICS parser",function(){
-    var ics="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20260308T120000Z\r\nSUMMARY:Flight JFK to CDG\r\nEND:VEVENT\r\nEND:VCALENDAR";
-    var stops=parseICS(ics);
-    assert(stops.length===2&&stops[0].date==="2026-03-08","bad ICS stops");
-    return "2 stops, dated";
-  });
-  check("EXIF parser: GPS + date from synthetic JPEG",function(){
-    var ex=parseExif(syntheticExifJpeg());
-    assert(ex.lat&&Math.abs(ex.lat-48.8582)<0.01,"lat "+ex.lat);
-    assert(ex.lng&&Math.abs(ex.lng-2.2945)<0.01,"lng "+ex.lng);
-    assert(ex.date==="2026-03-08","date "+ex.date);
-    return ex.lat.toFixed(4)+", "+ex.lng.toFixed(4)+" · "+ex.date;
-  });
-  check("EXIF parser: garbage input is graceful",function(){
-    var ex=parseExif(new Uint8Array([1,2,3,4]).buffer);
-    assert(ex.lat===null&&ex.date==="","should be empty");
-    return "no throw";
-  });
-  check("Caption generator mentions stats + hashtags",function(){
-    var cap=generateCaption();
-    assert(cap.indexOf("#Wanderloop")>-1&&cap.indexOf("#TravelWrapped")>-1,"missing hashtag");
-    return cap.split("\n")[1]||"";
-  });
-  check("Real coastline data decoded",function(){
-    assert(LAND.length>60,"only "+LAND.length+" rings");
-    var pts=LAND.reduce(function(a,r){ return a+r.length; },0);
-    assert(pts>1500,"only "+pts+" points");
-    return LAND.length+" rings · "+pts+" points (Natural Earth 110m)";
-  });
-  check("Haversine NYC → Paris ≈ 3,625 mi",function(){
-    var mi=haversineMiles({lat:40.71,lng:-74.01},{lat:48.86,lng:2.35});
-    assert(Math.abs(mi-3625)<60,"got "+Math.round(mi));
-    return Math.round(mi)+" mi";
-  });
-  check("GIF encoder produces a GIF89a header",function(){
-    var bytes=encodeGIFBytes([new Uint8Array(16)],4,4,10);
-    assert(String.fromCharCode(bytes[0],bytes[1],bytes[2],bytes[3])==="GIF8","bad header");
-    return bytes.length+" bytes for 1 frame";
-  });
-  check("Nearest-city lookup for EXIF clusters",function(){
-    var near=nearestCity(48.86,2.35,150);
-    assert(near&&near.city[0]==="Paris","got "+(near&&near.city[0]));
-    return "Paris, "+Math.round(near.km)+" km";
-  });
-  check("Speeds include 4× and snap correctly",function(){
-    assert(PREVIEW_SPEEDS.indexOf(4)>-1&&EXPORT_SPEEDS.indexOf(4)>-1,"4x missing");
-    assert(snapSpeed(4,PREVIEW_SPEEDS,2)===4&&snapSpeed(3.9,EXPORT_SPEEDS,2)===4,"snap to 4x failed");
-    assert(snapSpeed("junk",EXPORT_SPEEDS,2)===2,"fallback failed");
-    return "preview "+PREVIEW_SPEEDS.join("/")+" · download "+EXPORT_SPEEDS.join("/");
-  });
-  check("Fit-to-length picks closest download speed",function(){
-    assert(bestFitSpeed(120,30)===4,"120s to ~30s should be 4x, got "+bestFitSpeed(120,30));
-    assert(bestFitSpeed(60,30)===2,"60s to ~30s should be 2x");
-    assert(bestFitSpeed(45,60)===1,"45s to ~60s should stay 1x");
-    return "120s→4× for 30s · 60s→2× for 30s";
-  });
-  check("Great-circle midpoint NYC → Paris arcs north",function(){
-    var mid=gcPoint({lat:40.71,lng:-74.01},{lat:48.86,lng:2.35},0.5);
-    assert(mid.lat>49,"midpoint lat "+mid.lat.toFixed(1)+" should arc north of both cities");
-    assert(mid.lng>-45&&mid.lng<-25,"midpoint lng "+mid.lng.toFixed(1));
-    return mid.lat.toFixed(1)+"°, "+mid.lng.toFixed(1)+"°";
-  });
-  check("Globe projection: centre visible, antipode hidden",function(){
-    var prev=state.mapMode; state.mapMode="globe";
-    try{
-      var cam={lat:30,lng:10,zoom:1.2,tilt:0.84};
-      var centre=project(30,10,cam), anti=project(-30,-170,cam);
-      assert(centre.visible&&Math.abs(centre.x-W/2)<1,"centre should project to canvas centre");
-      assert(!anti.visible,"antipode must be backface-culled");
-      return "orthographic + backface culling";
-    } finally { state.mapMode=prev; }
-  });
-  check("Clean map: no graticule or day/night shading",function(){
-    assert(!document.getElementById("terminatorBtn"),"day/night toggle should be gone");
-    assert(!("terminator" in serializeRoute()),"route data should not carry a terminator flag");
-    assert(drawMap.length===1&&drawGlobe.length===1,"map renderers take no sun/terminator input");
-    return "coastlines, arcs, pins and labels only";
-  });
-  check("QR encoder: structure + capacity guard",function(){
-    var q=qrEncode("HELLO WORLD");
-    assert(q&&q.size===21&&q.version===1,"expected version 1");
-    assert(q.modules[0][0]&&q.modules[0][6]&&q.modules[6][0],"finder pattern missing");
-    assert(qrEncode("x".repeat(2400))===null,"over-capacity must return null");
-    assert(qrEncode("x".repeat(1138)).version>=25,"1138-char link should encode");
-    var long=qrEncode("https://example.com/#r="+"Ab3-_".repeat(110));
-    assert(long&&long.version>=15,"long link version "+(long&&long.version));
-    return "v1 hello · v"+long.version+" for 588-char link · null over capacity";
-  });
-  check("Beat detection: synthetic 120 BPM click track",function(){
-    var sr=22050, data=new Float32Array(sr*8), truth=[];
-    for(var t=0.5;t<8;t+=0.5){
-      truth.push(t);
-      var start=Math.floor(t*sr);
-      for(var i=0;i<sr*0.12;i++){
-        var tt=i/sr;
-        data[start+i]+=Math.sin(2*Math.PI*160*tt)*Math.exp(-tt*28)*0.9;
-      }
-    }
-    var found=detectOnsets({ sampleRate:sr,getChannelData:function(){ return data; } });
-    var matched=truth.filter(function(t){
-      return found.onsets.some(function(o){ return Math.abs(o-t)<0.08; });
-    }).length;
-    assert(matched>=14,"matched "+matched+"/15 clicks");
-    assert(Math.abs(found.bpm-120)<=3,"bpm "+found.bpm);
-    return matched+"/15 clicks within 80ms · "+found.bpm+" BPM";
-  });
-  check("Share-link validation rejects junk",function(){
-    var threw=0;
-    ["!!!not-base64!!!","A".repeat(20001),""].forEach(function(code){
-      try{ decodeShareData(code); }catch(e){ threw++; }
-    });
-    assert(threw===3,"expected 3 rejections, got "+threw);
-    assert(cleanColor("red;evil")===""&&cleanColor("#FF9EBB")==="#FF9EBB","colour whitelist");
-    assert(cleanText("a\u0000b",60)==="ab","control chars stripped");
-    return "size cap + charset + whitelists";
-  });
-  check("Templates + colour-blind themes present",function(){
-    assert(TEMPLATES.length===5,"templates "+TEMPLATES.length);
-    ["cbBlueOrange","cbTealVermillion","cbPurpleYellow"].forEach(function(k){
-      assert(THEMES[k],"missing theme "+k);
-    });
-    return TEMPLATES.map(function(t){ return t.id; }).join(", ");
-  });
-  check("Export detection: mocked iOS Safari / Safari MP4 / Chrome WebM",function(){
-    var ios=detectExportSupport({ ua:"Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1",
-      hasMediaRecorder:false,hasCaptureStream:false,isTypeSupported:function(){ return false; } });
-    assert(!ios.video&&ios.isIOS&&ios.isSafari,"iOS without recorder must be unsupported");
-    assert(/GIF/.test(ios.guidance)&&/poster/.test(ios.guidance),"guidance must offer GIF/poster");
-    var safari=detectExportSupport({ ua:"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
-      hasMediaRecorder:true,hasCaptureStream:true,
-      isTypeSupported:function(m){ return m.indexOf("video/mp4")===0; } });
-    assert(safari.video&&safari.format==="mp4","newer Safari should record MP4, got "+safari.mime);
-    var chrome=detectExportSupport({ ua:"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
-      hasMediaRecorder:true,hasCaptureStream:true,
-      isTypeSupported:function(m){ return m.indexOf("video/webm")===0; } });
-    assert(chrome.video&&chrome.format==="webm"&&!chrome.isSafari,"Chrome should record WebM");
-    var noStream=detectExportSupport({ ua:"Mozilla/5.0 (iPad; CPU OS 15_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1",
-      hasMediaRecorder:true,hasCaptureStream:false,isTypeSupported:function(){ return true; } });
-    assert(!noStream.video,"captureStream missing must be unsupported");
-    return "iOS→GIF/poster guidance · Safari→MP4 · Chrome→WebM";
-  });
-  check("SITE_URL drives share/feedback URLs",function(){
-    assert(/^https:\/\//.test(SITE_URL),"SITE_URL must be https");
-    assert(siteBaseUrl().slice(-1)==="/","base must end with /");
-    assert(buildShareLink().indexOf(siteBaseUrl()+"#r=")===0,"share link must use site base");
-    assert(/github\.com\/.+\/wanderloop\/issues\/new/.test(feedbackUrl()),"feedback must be a GitHub issue URL");
-    return siteBaseUrl();
-  });
-  check("Ko-fi support buttons link out and track donate_clicked",function(){
-    assert(KOFI_URL==="https://ko-fi.com/wanderloop","KOFI_URL drifted: "+KOFI_URL);
-    assert(METRICS_EVENTS.donate_clicked===1,"donate_clicked must be a tracked event");
-    var footerBtn=document.querySelector('.kofi-btn[data-kofi-source="footer"]');
-    assert(footerBtn&&footerBtn.href===KOFI_URL,"footer Ko-fi button must link to KOFI_URL");
-    return "footer + post-export, source-tagged";
-  });
-  check("Watermark defaults off and round-trips in share links",function(){
-    var data=serializeRoute(); data.watermark=true;
-    assert(decodeShareData(encodeShareData(data)).watermark===true,"watermark lost in share link");
-    data.watermark=false;
-    assert(decodeShareData(encodeShareData(data)).watermark===false,"watermark should stay off");
-    return "off by default, saved in settings";
-  });
-  check("Collage caps at 3 photos",function(){
-    var fake={ photos:[{img:1},{img:2},{img:3},{img:4}],photoImg:null };
-    assert(stopPhotos(fake).length===3,"collage should cap at 3");
-    return "3-photo collage";
-  });
-  check("Accounts retry backoff grows and caps",function(){
-    assert(cloudRetryDelay(0,0)===600,"first retry should wait 600ms");
-    assert(cloudRetryDelay(1,0)===1200&&cloudRetryDelay(2,0)===2400,"backoff should double");
-    assert(cloudRetryDelay(20,0)===30000,"backoff must cap at 30s");
-    assert(cloudIsRetryable({status:503})&&cloudIsRetryable({status:429}),"5xx/429 retry");
-    assert(!cloudIsRetryable({status:401})&&!cloudIsRetryable({status:400}),"4xx must not retry");
-    return "0.6s → 1.2s → 2.4s, cap 30s";
-  });
-  check("Offline queue dedupes by id and caps at 50",function(){
-    var q=cloudQueueUpsert([],{kind:"trip",id:"t1",body:{v:1}});
-    q=cloudQueueUpsert(q,{kind:"trip",id:"t1",body:{v:2}});
-    assert(q.length===1&&q[0].body.v===2,"same trip should replace, not duplicate");
-    q=cloudQueueUpsert(q,{kind:"gallery",id:"t1",body:{}});
-    assert(q.length===2,"gallery + trip with same id are distinct");
-    for(var i=0;i<60;i++) q=cloudQueueUpsert(q,{kind:"trip",id:"x"+i,body:{}});
-    assert(q.length===50,"queue must cap at 50");
-    return "dedupe + cap ok";
-  });
-  check("Funnel + error-rate math",function(){
-    assert(funnelRate(25,200)===12.5,"25/200 should be 12.5%");
-    assert(funnelRate(0,0)===null,"no denominator -> null, not NaN");
-    assert(funnelRate(3,1000)===0.3,"error rate per view");
-    return "12.5% / null-safe";
-  });
-  check("Deploy + CI packs carry the budgets",function(){
-    var h=buildHeadersFile();
-    assert(h.indexOf("max-age=31536000, immutable")>0,"assets immutable cache");
-    assert(h.indexOf("Strict-Transport-Security")>0,"HSTS present");
-    assert(h.indexOf("must-revalidate")>0,"HTML revalidates");
-    var lh=JSON.parse(buildLighthouseConfig());
-    assert(lh.ci.assert.assertions["categories:performance"][1].minScore===0.8,"perf budget");
-    assert(lh.ci.assert.assertions["cumulative-layout-shift"][1].maxNumericValue===0.1,"CLS budget");
-    var wf=buildCiWorkflow();
-    assert(wf.indexOf("CLOUDFLARE_API_TOKEN")>0&&wf.indexOf("pages deploy")>0,"deploy job wired");
-    assert(wf.indexOf("lighthouse-ci-action")>0,"lighthouse job wired");
-    return "_headers + deploy.yml + lighthouserc";
-  });
-  check("Stable UUIDs + permanent placeIds on structured stops",function(){
-    var paris=makeStop(CITY_MAP["paris"],"2026-03-08","train");
-    assert(isUuid(paris.id),"stop id must be a UUID");
-    assert(paris.placeId==="place:paris-france","placeId "+paris.placeId);
-    assert(paris.endDate===""&&Array.isArray(paris.photos),"structured dates/photos");
-    var ids={}; PLACES.forEach(function(pl){ ids[pl.placeId]=1; });
-    assert(PLACES.length===CITIES.length&&Object.keys(ids).length===PLACES.length,
-      "placeIds must be unique across the dataset");
-    var custom=makeStop(["My hometown","","📍",40.71,-74.01],"","plane");
-    assert(custom.placeId===null,"custom place stays unmatched");
-    var data=serializeRoute();
-    assert(isUuid(data.tripId),"trip UUID serialized");
-    if(data.stops.length){
-      assert(isUuid(data.stops[0].id)&&"placeId" in data.stops[0]
-        &&Array.isArray(data.stops[0].photos),"serialized stop is structured");
-    }
-    return PLACES.length+" places · "+paris.placeId;
-  });
-  check("Share v3 keeps trip/stop IDs; legacy v2 links still decode",function(){
-    var data=serializeRoute(), back=decodeShareData(encodeShareData(data));
-    assert(back.tripId===data.tripId,"trip UUID lost in share link");
-    if(data.stops.length){
-      assert(back.stops[0].id===data.stops[0].id,"stop UUID lost in share link");
-      assert(back.stops[0].placeId===data.stops[0].placeId,"placeId lost in share link");
-    }
-    var legacy={ v:2,y:"2026",t:"WANDERLOOP",n:"",th:"blue",a:"9:16",f:"video",
-      sp:2,es:2,u:"mi",mm:"flat",fo:"montserrat",tc:"",ac:"",bc:"",o:[1,1,0,0],
-      s:[["Paris","France","🇫🇷",48.86,2.35,"2026-03-08","train"]] };
-    var old=decodeShareData(bytesToBase64Url(new TextEncoder().encode(JSON.stringify(legacy))));
-    assert(old.stops[0].name==="Paris"&&old.stops[0].placeId==="place:paris-france",
-      "legacy stop should re-derive placeId");
-    assert(old.tripId===""&&old.stops[0].id==="","legacy IDs minted on load, not in decode");
-    assert(compactToUuid(uuidToCompact(data.tripId))===data.tripId,"compact UUID round-trip");
-    return "v3 IDs preserved · v2 upgraded";
-  });
-  check("Legacy library migrates to UUIDs + placeIds",function(){
-    var lib={ activeProfileId:"p123",profiles:[{ id:"p123",name:"My trips",trips:[
-      { id:"t456",name:"Europe",savedAt:1,route:{ v:3,stops:[
-        { name:"Paris",country:"France",flag:"🇫🇷",lat:48.86,lng:2.35,date:"2026-03-08",mode:"train" } ] } } ] }] };
-    var out=normalizeLibraryData(JSON.parse(JSON.stringify(lib)));
-    var trip=out.profiles[0].trips[0];
-    assert(isUuid(out.profiles[0].id)&&out.activeProfileId===out.profiles[0].id,"profile UUID");
-    assert(isUuid(trip.id)&&trip.legacyId==="t456"&&trip.route.tripId===trip.id,"trip UUID");
-    assert(isUuid(trip.route.stops[0].id)
-      &&trip.route.stops[0].placeId==="place:paris-france","stop UUID + placeId");
-    var again=normalizeLibraryData(JSON.parse(JSON.stringify(out)));
-    assert(again.profiles[0].trips[0].id===trip.id,"migration must be stable/idempotent");
-    return "legacy IDs kept as legacyId only";
-  });
-  check("Baseline events + email capture validation (no identifiers)",function(){
-    ["trip_created","trip_saved","trip_loaded","share_link_opened",
-     "email_captured","account_created","account_signed_in","place_rated"]
-      .forEach(function(ev){ assert(METRICS_EVENTS[ev]===1,"missing event "+ev); });
-    var clean=sanitizeEventProps({ stops:3,source:"footer",email:"a@b.co",tripId:"x",city:"Paris" });
-    assert(clean.stops===3&&clean.source==="footer"
-      &&!("email" in clean)&&!("tripId" in clean)&&!("city" in clean),
-      "event props must drop identifiers");
-    assert(validEmailAddress("you@example.com")&&!validEmailAddress("nope")
-      &&!validEmailAddress("a@b"),"email validation");
-    return "8 baseline events · props sanitised";
-  });
-  check("Performance verdicts respect budgets",function(){
-    assert(perfVerdict(100,800)==="pass","under budget passes");
-    assert(perfVerdict(1000,800)==="watch","slightly over watches");
-    assert(perfVerdict(5000,800)==="bad","way over fails");
-    assert(perfVerdict(null,800)==="na","missing metric is n/a");
-    return "pass/watch/bad/na";
-  });
-  return results;
-}
-document.getElementById("runTestsBtn").addEventListener("click",function(){
-  var results=runSelfTests();
-  var passed=results.filter(function(r){ return r.pass; }).length;
-  document.getElementById("devResults").innerHTML=
-    "<b>"+passed+"/"+results.length+" passing</b><br>"+results.map(function(r){
-      return '<span class="'+(r.pass?"pass":"fail")+'">'+(r.pass?"✓":"✗")+" "+esc(r.name)+"</span>"
-        +(r.detail?' <span style="color:var(--muted)">— '+esc(r.detail)+"</span>":"");
-    }).join("<br>");
-  toast(passed===results.length?"All "+passed+" self-tests pass ✓":passed+"/"+results.length+" tests pass — see details");
-});
-function downloadText(name,text,type){
-  var a=document.createElement("a");
-  a.href=URL.createObjectURL(new Blob([text],{type:type||"text/plain"}));
-  a.download=name; a.click();
-}
-document.getElementById("downloadTestsBtn").addEventListener("click",function(){
-  downloadText("wanderloop-ci.yml",[
-    "# .github/workflows/ci.yml — Wanderloop",
-    "name: CI",
-    "on: [push, pull_request]",
-    "jobs:",
-    "  check:",
-    "    runs-on: ubuntu-latest",
-    "    steps:",
-    "      - uses: actions/checkout@v4",
-    "      - uses: actions/setup-node@v4",
-    "        with: { node-version: 20 }",
-    "      - name: Extract inline script and syntax-check it",
-    "        run: |",
-    "          python3 - <<'PY'",
-    "          import re",
-    "          html = open('index.html').read()",
-    "          scripts = re.findall(r'<script>(.*?)<\/script>', html, re.S)",
-    "          open('app.js','w').write('\\n'.join(scripts))",
-    "          for marker in ['parseExif','encodeShareData','parseImportText','runSelfTests']:",
-    "              assert marker in html, marker",
-    "          print('markers ok,', len(scripts), 'script block(s)')",
-    "          PY",
-    "          node --check app.js",
-    "      - name: In-page self-tests (share/import/EXIF/caption/geo)",
-    "        run: echo 'Open the page and use For developers → Run self-tests, or drive window.Wanderloop.runSelfTests() with Playwright.'",
-    ""
-  ].join("\n"),"text/yaml");
-  downloadText("wanderloop.test.mjs",[
-    "// Browser-side tests: load the page, then in the console or via Playwright:",
-    "//   const results = window.Wanderloop.runSelfTests();",
-    "//   console.assert(results.every(r => r.pass), results);",
-    "// Covers share encode/decode, import + ICS parsing, EXIF GPS/date parsing,",
-    "// caption generation, coastline decoding, haversine distance and GIF header.",
-    "export const expectedTests = [",
-    "  'Share link encode → decode round-trip',",
-    "  'Import parser: codes, cities, dates, transport',",
-    "  'EXIF parser: GPS + date from synthetic JPEG',",
-    "];",
-    ""
-  ].join("\n"),"text/javascript");
-  toast("CI workflow + test file downloaded — drop the workflow in .github/workflows/");
-});
-document.getElementById("downloadTypesBtn").addEventListener("click",function(){
-  downloadText("tsconfig.json",JSON.stringify({
-    compilerOptions:{ target:"ES2020",module:"ESNext",checkJs:true,strict:false,
-      noEmit:true,lib:["ES2020","DOM","DOM.Iterable"] },
-    include:["index.html"]
-  },null,2),"application/json");
-  downloadText("wanderloop.d.ts",[
-    "// Wanderloop — types (the page itself uses JSDoc @typedefs,",
-    "// so editors type-check it today; a full TS migration would split the",
-    "// single file into modules and add a build step).",
-    "export interface Place { placeId:string; name:string; country:string;",
-    "  flag:string; lat:number; lng:number; }",
-    "export interface PhotoMeta { id:string; name:string; fx:number; fy:number; }",
-    "export interface Stop { id:string; placeId:string|null; name:string;",
-    "  country:string; flag:string; lat:number; lng:number; date:string;",
-    "  endDate:string; mode:'plane'|'train'|'bus'|'ferry';",
-    "  photo:string|null; photoName:string; fx:number; fy:number;",
-    "  photos:PhotoMeta[]; }",
-    "export interface RouteData { v:number; tripId:string; year:string;",
-    "  title:string; name:string; theme:string; aspect:string; stops:Stop[]; }",
-    "export interface SavedTrip { id:string; name:string; savedAt:number;",
-    "  route:RouteData; }",
-    "export interface ExifInfo { lat:number|null; lng:number|null; date:string; }",
-    "export interface PhotoScore { score:number; sharpness:number; brightness:number; face:boolean; }",
-    ""
-  ].join("\n"),"text/plain");
-  toast("tsconfig + type definitions downloaded");
-});
-
-
 /* ============================== QR / EMBED / CHALLENGE ============================== */
 /* Hand-rolled QR encoder: byte mode, EC level M, versions 1-40, mask 0.
    Fixed mask is valid QR (decoders read it from format info) and avoids
@@ -4949,14 +4244,16 @@ function wrapCanvasText(g,text,cx,y,maxW,lineH,maxLines){
 }
 
 /* ============================== CLOUD ACCOUNTS + PUBLIC GALLERY ==============================
-   Client for the downloadable Cloudflare backend. No backend configured =
-   honest local mode; nothing here pretends to sync. */
+   Optional accounts client. No service configured = honest local mode;
+   nothing here pretends to sync. A previously saved service URL (from
+   when the panel exposed one) is still honoured. */
 var BACKEND_KEY="twm-backend-url";
 function backendUrl(){
-  var v=document.getElementById("backendUrlInput").value.trim().replace(/\/+$/,"");
-  if(/^https:\/\/[^\s]+$/.test(v)) return v;
   var configured=String(ACCOUNTS_BACKEND_URL||"").trim().replace(/\/+$/,"");
-  return /^https:\/\/[^\s]+$/.test(configured)?configured:"";
+  if(/^https:\/\/[^\s]+$/.test(configured)) return configured;
+  var saved="";
+  try{ saved=String(localStorage.getItem(BACKEND_KEY)||"").trim().replace(/\/+$/,""); }catch(e){}
+  return /^https:\/\/[^\s]+$/.test(saved)?saved:"";
 }
 function accountsConfigured(){ return !!backendUrl(); }
 function cloudToken(){ try{ return sessionStorage.getItem("twm-token")||""; }catch(e){ return ""; } }
@@ -5005,7 +4302,7 @@ function cloudFetch(path,opts){
       });
     }).catch(function(err){
       if(timer) clearTimeout(timer);
-      if(err&&err.name==="AbortError") err.message="backend timed out (12s)";
+      if(err&&err.name==="AbortError") err.message="connection timed out";
       if(n+1<maxAttempts&&cloudIsRetryable(err)){
         var wait=err.retryAfterMs||cloudRetryDelay(n,Math.floor(Math.random()*250));
         return new Promise(function(resolve){ setTimeout(resolve,wait); })
@@ -5046,26 +4343,20 @@ function enqueueCloud(kind,id,body){
 function updateSyncStatus(){
   var dot=document.getElementById("syncDot"),
       text=document.getElementById("syncStatusText"),
-      meta=document.getElementById("syncMeta"),
-      retryBtn=document.getElementById("cloudRetryBtn"),
-      clearBtn=document.getElementById("cloudClearQueueBtn"),
-      mirror=document.getElementById("systemsSyncState");
+      meta=document.getElementById("syncMeta");
   if(!dot||!text) return;
   var online=navigator.onLine!==false, signedIn=!!cloudToken(), hasBackend=!!backendUrl();
   var queued=cloudQueue.length;
   dot.className="sync-dot "+(!online?"off":queued?"queued":signedIn?"on":"");
-  var label=!online?"Offline — changes will queue on this device"
+  var label=!online?"Offline — changes will send when you reconnect"
     :signedIn?"Signed in — cloud sync ready"
-    :hasBackend?"Backend set — sign in to sync"
-    :"Local mode — no backend configured";
-  if(queued) label+=" · "+queued+" queued";
+    :hasBackend?"Sign in to sync across devices"
+    :"Saved in this browser";
+  if(queued) label+=" · "+queued+" waiting to send";
   text.textContent=label;
   if(meta) meta.textContent=cloudLastSync
     ?"Last sync "+new Date(cloudLastSync).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})
-    :"Never synced this session";
-  if(retryBtn) retryBtn.disabled=!queued||cloudFlushing;
-  if(clearBtn) clearBtn.disabled=!queued;
-  if(mirror) mirror.textContent=label.toLowerCase();
+    :"";
 }
 function scheduleCloudFlush(){
   if(cloudFlushTimer) clearTimeout(cloudFlushTimer);
@@ -5094,7 +4385,7 @@ function flushCloudQueue(manual){
         .catch(function(err){
           item.attempts=(item.attempts||0)+1;
           item.nextAttempt=Date.now()+Math.min(300000,cloudRetryDelay(item.attempts,0)*4);
-          if(err.status===401) cloudStatus("Queued items are waiting — your session expired, sign in again to flush them.");
+          if(err.status===401) cloudStatus("Some items are waiting to send — sign in again and they will go through.");
         });
     });
   });
@@ -5103,7 +4394,7 @@ function flushCloudQueue(manual){
     saveCloudQueue();
     if(flushed){
       cloudLastSync=Date.now();
-      cloudStatus("Queue flushed ✓ "+flushed+" item(s) sent"+(cloudQueue.length?", "+cloudQueue.length+" still waiting.":"."));
+      cloudStatus("All caught up ✓ "+flushed+" item(s) sent"+(cloudQueue.length?", "+cloudQueue.length+" still waiting.":"."));
       toast("Queued sync sent ☁");
     }
     updateSyncStatus(); scheduleCloudFlush();
@@ -5116,28 +4407,13 @@ window.addEventListener("offline",function(){ updateSyncStatus(); });
 function syncCloudUi(){
   var signedIn=!!cloudToken();
   document.getElementById("authLogoutBtn").style.display=signedIn?"":"none";
-  try{
-    var saved=localStorage.getItem(BACKEND_KEY);
-    if(saved&&!document.getElementById("backendUrlInput").value)
-      document.getElementById("backendUrlInput").value=saved;
-    else if(ACCOUNTS_BACKEND_URL&&!document.getElementById("backendUrlInput").value)
-      document.getElementById("backendUrlInput").value=ACCOUNTS_BACKEND_URL;
-  }catch(e){}
-  if(signedIn) cloudStatus("Signed in — Sync my trips pushes/pulls your library via your backend. Session token lives in sessionStorage (cleared when the tab closes).");
+  if(signedIn) cloudStatus("Signed in — tap Sync my trips to keep this device and your other devices in step.");
   updateSyncStatus();
 }
-document.getElementById("backendUrlInput").addEventListener("change",function(e){
-  try{ localStorage.setItem(BACKEND_KEY,e.target.value.trim()); }catch(err){}
-  cloudStatus(backendUrl()
-    ? "Backend set to "+backendUrl()+" — create an account or sign in (optional)."
-    : "That doesn't look like an https backend URL — staying in local mode.");
-  updateSyncStatus();
-  if(typeof retryWaitlistIfPending==="function") retryWaitlistIfPending();
-});
 function authAction(kind){
   if(!backendUrl()){
-    cloudStatus("Local mode: deploy accounts-worker.js (download below), paste its https URL above, then sign in. Nothing was sent anywhere.");
-    toast("No backend configured yet — see Cloud account panel");
+    cloudStatus("Accounts aren't switched on yet — your trips are safe in this browser, and you can export the library file above to move them. Nothing was sent anywhere.");
+    toast("Accounts coming soon — trips save in this browser for now");
     return;
   }
   var email=document.getElementById("authEmail").value.trim();
@@ -5145,9 +4421,7 @@ function authAction(kind){
   if(kind==="magic"){
     cloudFetch("/auth/magic",{ method:"POST",body:{ email:email } })
       .then(function(d){
-        cloudStatus(d.devToken
-          ? "Dev mode: your sign-in token is "+d.devToken+" (paste it via the worker /auth/magic/verify endpoint). Turn DEV_MODE off in production."
-          : "If that email can sign in, a magic link is on its way (check spam).");
+        cloudStatus("If that email can sign in, a sign-in link is on its way (check spam).");
       })
       .catch(function(e){ cloudStatus("Magic link failed: "+e.message); });
     return;
@@ -5171,12 +4445,12 @@ document.getElementById("authMagicBtn").addEventListener("click",function(){ aut
 document.getElementById("authLogoutBtn").addEventListener("click",function(){
   try{ sessionStorage.removeItem("twm-token"); }catch(e){}
   syncCloudUi();
-  cloudStatus("Signed out. Local trips are untouched"+(cloudQueue.length?" — "+cloudQueue.length+" queued item(s) will send after you sign in again.":"."));
+  cloudStatus("Signed out. Your trips in this browser are untouched"+(cloudQueue.length?" — "+cloudQueue.length+" waiting item(s) will send after you sign in again.":"."));
   updateSyncStatus();
 });
 document.getElementById("cloudSyncBtn").addEventListener("click",function(){
   if(!backendUrl()||!cloudToken()){
-    cloudStatus("Local mode — configure your backend and sign in first, then sync. Your local library keeps working either way.");
+    cloudStatus(backendUrl()?"Sign in first, then sync — your trips in this browser keep working either way.":"Accounts aren't switched on yet — your trips are safe in this browser.");
     return;
   }
   cloudStatus("Syncing…");
@@ -5206,9 +4480,9 @@ document.getElementById("cloudSyncBtn").addEventListener("click",function(){
       persistLibrary();
       cloudLastSync=Date.now(); updateSyncStatus();
       cloudStatus("Sync done ✓ Pulled "+pulled+" trip(s), pushed "+pushed+" trip(s)"
-        +(queuedNow?", "+queuedNow+" queued for retry (offline or backend down)":"")
+        +(queuedNow?", "+queuedNow+" will send when you reconnect":"")
         +". Photos never sync — routes + settings only.");
-      toast(queuedNow?"Sync partly queued — will retry ☁":"Trips synced ☁");
+      toast(queuedNow?"Sync will finish when you reconnect ☁":"Trips synced ☁");
     });
   }).catch(function(e){
     if(cloudIsRetryable(e)){
@@ -5216,53 +4490,16 @@ document.getElementById("cloudSyncBtn").addEventListener("click",function(){
          idempotent upsert so nothing waits on a manual re-sync. */
       var trips=activeProfile().trips;
       trips.forEach(function(t){ enqueueCloud("trip",t.id,{ id:t.id,name:t.name,route:t.route }); });
-      cloudStatus("Couldn't reach the backend ("+e.message+") — "+trips.length+" local trip(s) queued and will push automatically when you're back online. Local library is untouched.");
+      cloudStatus("Couldn't reach the cloud ("+e.message+") — your "+trips.length+" trip(s) will send automatically when you're back online. Nothing here was changed.");
       updateSyncStatus();
-    }else cloudStatus("Sync failed: "+e.message+" — local library is untouched.");
+    }else cloudStatus("Sync failed: "+e.message+" — your trips here are untouched.");
   });
-});
-document.getElementById("cloudHealthBtn").addEventListener("click",function(){
-  if(!backendUrl()){ cloudStatus("No backend URL yet — paste your deployed worker URL above, then test it."); return; }
-  var t0=performance.now();
-  cloudStatus("Testing backend…");
-  cloudFetch("/health",{ retries:2 }).then(function(d){
-    var ms=Math.round(performance.now()-t0);
-    cloudStatus("Backend healthy ✓ /health answered in "+ms+"ms"+(d&&d.ok?" (ok:true)":"")+". "+(cloudToken()?"Signed in — sync is ready.":"Sign in to sync."));
-    toast("Backend healthy — "+ms+"ms");
-  }).catch(function(e){
-    cloudStatus("Backend test failed: "+e.message+" — check the URL, that the worker is deployed, and that ALLOWED_ORIGIN matches this site's origin.");
-  });
-});
-document.getElementById("cloudRetryBtn").addEventListener("click",function(){
-  if(!cloudToken()){ cloudStatus("Sign in first — queued items send under your account."); return; }
-  cloudStatus("Retrying "+cloudQueue.length+" queued item(s)…");
-  flushCloudQueue(true);
-});
-var clearQueueArmed=false, clearQueueTimer=null;
-document.getElementById("cloudClearQueueBtn").addEventListener("click",function(){
-  if(!clearQueueArmed){
-    clearQueueArmed=true; this.textContent="Tap again to clear "+cloudQueue.length+" queued";
-    clearQueueTimer=setTimeout(function(){
-      clearQueueArmed=false;
-      document.getElementById("cloudClearQueueBtn").textContent="Clear queue";
-    },4000);
-    return;
-  }
-  clearTimeout(clearQueueTimer); clearQueueArmed=false;
-  this.textContent="Clear queue";
-  cloudQueue=[]; saveCloudQueue(); updateSyncStatus();
-  cloudStatus("Queue cleared. Local trips are untouched; any queued gallery submission was discarded.");
-});
-document.getElementById("downloadWorkerBtn").addEventListener("click",function(){
-  var code=document.getElementById("accountsWorkerCode").textContent.trim()+"\n";
-  downloadText("accounts-worker.js",code,"text/javascript");
-  toast("Backend worker downloaded — setup steps are at the top of the file ☁");
 });
 document.getElementById("gallerySubmitBtn").addEventListener("click",function(){
   if(state.stops.length<2){ toast("Add at least two stops first ✈"); return; }
   var status=document.getElementById("galleryStatus");
   if(!backendUrl()||!cloudToken()){
-    status.textContent="No backend/sign-in yet, so this stayed local: use “Copy submission pack” above, or deploy the backend (Cloud account panel) for real submissions with moderation.";
+    status.textContent="Sign in above to submit directly — for now we copied a submission pack you can send to Kaitlyn instead.";
     document.getElementById("submitGalleryBtn").click();
     return;
   }
@@ -5273,29 +4510,29 @@ document.getElementById("gallerySubmitBtn").addEventListener("click",function(){
       route:serializeRoute() };
   cloudFetch("/gallery",{ method:"POST",body:submission,idempotent:true })
     .then(function(d){
-      status.textContent="Submitted ✓ Status: "+d.status+" — it appears publicly only after you approve it with your ADMIN_KEY (see worker code).";
+      status.textContent="Submitted ✓ It will appear in the gallery once it has been reviewed.";
       trackEvent("gallery_submitted");
       toast("Gallery submission pending approval ✦");
     })
     .catch(function(e){
       if(cloudIsRetryable(e)){
         enqueueCloud("gallery",submission.id,submission);
-        status.textContent="Couldn't reach the backend ("+e.message+") — submission queued on this device and will send automatically when you're back online and signed in. Nothing is published without approval either way.";
-        toast("Gallery submission queued — will retry");
+        status.textContent="Couldn't send just now ("+e.message+") — your submission will go through automatically when you're back online and signed in. Nothing appears without review either way.";
+        toast("Submission will send when you reconnect");
       }else status.textContent="Submission failed: "+e.message;
     });
 });
 document.getElementById("galleryRefreshBtn").addEventListener("click",function(){
   var status=document.getElementById("galleryStatus"), grid=document.getElementById("publicGalleryGrid");
   if(!backendUrl()){
-    status.textContent="No backend configured — showing curated examples above. Deploy the worker to load real public submissions.";
+    status.textContent="The public gallery isn't switched on yet — enjoy the examples above, and send Kaitlyn a submission pack to be featured.";
     return;
   }
   status.textContent="Loading public gallery…";
   cloudFetch("/gallery").then(function(d){
     var items=d.items||[];
-    if(!items.length){ status.textContent="Public gallery is empty so far — submit yours and approve it to be first ✦"; grid.innerHTML=""; return; }
-    status.textContent=items.length+" approved submission(s) — tap one to load its route.";
+    if(!items.length){ status.textContent="No featured trips yet — submit yours to be first ✦"; grid.innerHTML=""; return; }
+    status.textContent=items.length+" featured trip(s) — tap one to load its route.";
     grid.innerHTML=items.map(function(it,i){
       return '<button class="example-card" data-public-gallery="'+i+'"><b>'+esc(cleanText(it.title,80))+'</b>'
         +'<span>'+esc(cleanText(it.caption,140))+'</span></button>';
@@ -5387,7 +4624,7 @@ function syncWaitlistUi(){
   document.querySelectorAll("[data-waitlist-status]").forEach(function(el){
     if(!record){ el.textContent=""; return; }
     el.textContent=record.delivery==="local"
-      ? "Saved on this device ✓ Add a waitlist/accounts endpoint and it will be sent for launch updates — until then nothing has left this browser."
+      ? "Saved on this device ✓ It will be sent for launch updates as soon as sign-ups open — until then nothing has left this browser."
       : record.delivery==="pending"
         ? "Saved on this device ✓ Sending for launch updates will retry automatically."
         : "You're on the list ✓ We will email "+record.email+" when ratings and recs launch.";
@@ -5412,7 +4649,7 @@ document.querySelectorAll(".waitlist-form").forEach(function(form){
     submitWaitlist(email,form.getAttribute("data-waitlist-source")||"site")
       .then(function(record){
         toast(record.delivery==="local"
-          ? "Saved on this device — launch updates once an endpoint is set ✈"
+          ? "Saved on this device — first in line when launch sign-ups open ✈"
           : "You're on the list ✈ Launch updates, no spam.");
       })
       .catch(function(){ toast("That email doesn't look quite right — check it and try again"); });
@@ -5476,264 +4713,6 @@ document.addEventListener("keydown",function(e){
     if(m) m.classList.remove("on");
   });
 });
-document.getElementById("downloadLicenseBtn").addEventListener("click",function(){
-  downloadText("LICENSE",[
-    "Wanderloop",
-    "",
-    "Copyright (c) 2026 Kaitlyn Wang. All rights reserved.",
-    "",
-    "This software, its design, and its accompanying files are the",
-    "proprietary work of Kaitlyn Wang. No part of it may be copied,",
-    "modified, redistributed, sublicensed, or sold, in whole or in",
-    "part, without prior written permission from the copyright holder.",
-    "",
-    "Viewing the source for personal learning is fine; reusing it in",
-    "another project or product is not, unless permission is granted.",
-    "",
-    "User content is not covered by this notice: photos, music, routes,",
-    "and exports created by users of Wanderloop belong to",
-    "those users.",
-    "",
-    "Third-party material keeps its own terms: Natural Earth map data",
-    "is public domain; Montserrat and Caveat are licensed under the SIL Open Font",
-    "License 1.1; emoji are rendered by the viewer's system fonts.",
-    "",
-    "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,",
-    "EXPRESS OR IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE",
-    "LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM",
-    "THE USE OF THIS SOFTWARE.",
-    "",
-    "Copyright / DMCA contact:",
-    "https://github.com/kaitlynwang7167/wanderloop/issues",
-    ""
-  ].join("\n"),"text/plain");
-  toast("LICENSE downloaded — all rights reserved © 2026 Kaitlyn Wang");
-});
-document.getElementById("downloadHeadersBtn").addEventListener("click",function(){
-  downloadText("_headers",buildHeadersFile(),"text/plain");
-  toast("_headers downloaded — security + cache rules, put it next to index.html on Cloudflare Pages");
-});
-
-/* ============================== LAUNCH PACK DOWNLOADS ==============================
-   Repo files generated from SITE_URL: branded 404, sitemap + robots,
-   CONTRIBUTING + issue templates, CHANGELOG. Drop them in the repo root
-   (issue templates in .github/ISSUE_TEMPLATE/). */
-document.getElementById("download404Btn").addEventListener("click",function(){
-  downloadText("404.html",[
-    "<!doctype html>",
-    '<html lang="en">',
-    "<head>",
-    '<meta charset="utf-8" />',
-    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />',
-    '<meta name="robots" content="noindex" />',
-    '<meta name="theme-color" content="#D9EEFB" />',
-    "<title>Page not found — Wanderloop</title>",
-    '<link rel="preconnect" href="https://fonts.googleapis.com">',
-    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
-    '<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800;900&display=swap" rel="stylesheet">',
-    "<style>",
-    "  *{box-sizing:border-box}",
-    '  body{margin:0;min-height:100svh;display:flex;align-items:center;justify-content:center;text-align:center;',
-    '    font-family:"Montserrat",system-ui,-apple-system,sans-serif;color:#13294B;padding:24px 16px;',
-    "    background:linear-gradient(180deg,#EAF6FE 0%,#D9EEFB 55%,#EFF8FE 100%)}",
-    "  .pill{display:inline-block;background:#13294B;color:#fff;font-weight:800;letter-spacing:.14em;",
-    "    font-size:11px;padding:7px 14px;border-radius:999px;text-transform:uppercase}",
-    "  .pill b{color:#FFD1DC}",
-    "  h1{font-size:clamp(56px,14vw,96px);font-weight:900;line-height:1;margin:18px 0 6px}",
-    "  h1 .accent{background:linear-gradient(transparent 56%,#FFD1DC 56%,#FFD1DC 94%,transparent 94%);padding:0 .1em;border-radius:.12em}",
-    "  p{margin:0 auto 22px;max-width:440px;color:#3D5A80;font-size:15px;line-height:1.6;font-weight:500}",
-    "  a.btn{display:inline-block;background:#FFD1DC;color:#13294B;border:1.5px solid #FF9EBB;border-radius:999px;",
-    "    font-weight:800;font-size:14px;padding:13px 24px;text-decoration:none}",
-    "  a.btn:hover{background:#FFC9D6}",
-    "  .foot{margin-top:26px;font-size:12px;font-weight:600;color:#4E6C8C}",
-    "  .foot a{color:#3D5A80;font-weight:800}",
-    "</style>",
-    "</head>",
-    "<body>",
-    "  <main>",
-    "    <span class=\"pill\">✈ Wander<b>loop</b></span>",
-    '    <h1><span class="accent">404</span></h1>',
-    "    <p>This stop isn't on the map — the page you're looking for may have moved, or the link has a typo.</p>",
-    '    <a class="btn" href="'+SITE_URL+'">Back to Wanderloop →</a>',
-    '    <p class="foot">© 2026 Kaitlyn Wang · <a href="'+githubRepoUrl()+'/issues">Report a broken link</a></p>',
-    "  </main>",
-    "</body>",
-    "</html>",
-    ""
-  ].join("\n"),"text/html");
-  toast("404.html downloaded — drop it in the repo root ✈");
-});
-document.getElementById("downloadSeoBtn").addEventListener("click",function(){
-  downloadText("sitemap.xml",[
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    "  <url>",
-    "    <loc>"+SITE_URL+"</loc>",
-    "    <lastmod>2026-12-19</lastmod>",
-    "    <changefreq>monthly</changefreq>",
-    "    <priority>1.0</priority>",
-    "  </url>",
-    "</urlset>",
-    ""
-  ].join("\n"),"application/xml");
-  downloadText("robots.txt",[
-    "# Wanderloop — https://kaitlynwang7167.github.io/wanderloop/",
-    "# Note: crawlers read robots.txt from the domain root. On a GitHub Pages",
-    "# project site this file lives under /wanderloop/, so also submit the",
-    "# sitemap in Google Search Console / Bing Webmaster Tools.",
-    "User-agent: *",
-    "Allow: /",
-    "",
-    "Sitemap: "+SITE_URL+"sitemap.xml",
-    ""
-  ].join("\n"),"text/plain");
-  toast("sitemap.xml + robots.txt downloaded — repo root, then submit in Search Console 🔎");
-});
-document.getElementById("downloadContribBtn").addEventListener("click",function(){
-  downloadText("CONTRIBUTING.md",[
-    "# Contributing to Wanderloop",
-    "",
-    "Thanks for stopping by! Wanderloop turns a year of travel into a vertical",
-    "map film, entirely in the browser: "+SITE_URL,
-    "",
-    "## License note",
-    "",
-    "Wanderloop is © 2026 Kaitlyn Wang, all rights reserved (see `LICENSE`).",
-    "Bug reports, ideas and pull requests are very welcome — by submitting a",
-    "contribution you grant the maintainer a perpetual, royalty-free license",
-    "to use, modify and distribute it as part of Wanderloop. Please don't",
-    "copy the code or design into other projects without permission.",
-    "",
-    "## Run it locally",
-    "",
-    "No build step, no dependencies. Either open `index.html` in a browser, or:",
-    "",
-    "```sh",
-    "python3 -m http.server 8000",
-    "# then visit http://localhost:8000",
-    "```",
-    "",
-    "## Before you open a PR",
-    "",
-    "- Run the in-page self-tests: **For developers → Run self-tests**",
-    "  (or `window.Wanderloop.runSelfTests()` in the console). All should pass.",
-    "- Test on a narrow phone width as well as desktop — no sideways scroll.",
-    "- Check the console is clean (no errors) on load, preview and export.",
-    "",
-    "## Ground rules",
-    "",
-    "- **Privacy first:** photos, music and EXIF must never leave the device.",
-    "  No uploads, no new trackers, no identifiers in metrics — anonymous",
-    "  event counts only, and new event names need a worker-allowlist update.",
-    "- **Zero external JS dependencies.** Vanilla JS + Canvas, single file.",
-    "  The only CDN is Google Fonts.",
-    "- **Escape user text** (titles, handles, imports, share links) — never",
-    "  inject it as raw HTML.",
-    "- **Accessibility:** labelled controls, visible focus, AA contrast,",
-    "  `prefers-reduced-motion` respected, alt text + dimensions on images.",
-    "- Keep the look: baby blue `#D9EEFB`, navy `#13294B`, pastel pink",
-    "  `#FFD1DC` / `#FF9EBB`, Montserrat, one clean route arc (no glow/halo).",
-    "",
-    "## Reporting bugs & ideas",
-    "",
-    "Use the issue templates (Bug report / Feature request). For bugs, include",
-    "your browser + device, what you expected, and steps to reproduce — a",
-    "screenshot or screen recording helps a lot. Please don't attach private",
-    "photos or route files you wouldn't share publicly.",
-    "",
-    "## Copyright / DMCA",
-    "",
-    "Open an issue with a link to or description of the material, what work it",
-    "infringes, and your contact details. Most content never leaves a visitor's",
-    "own device, so we may not host the material in question.",
-    ""
-  ].join("\n"),"text/markdown");
-  downloadText("bug_report.md",[
-    "---",
-    "name: Bug report",
-    "about: Something in Wanderloop isn't working",
-    'title: "[Bug] "',
-    "labels: bug",
-    "assignees: ''",
-    "---",
-    "",
-    "**What happened?**",
-    "<!-- A clear description of the bug. -->",
-    "",
-    "**What did you expect?**",
-    "",
-    "**Steps to reproduce**",
-    "1.",
-    "2.",
-    "3.",
-    "",
-    "**Browser / device**",
-    "<!-- e.g. Safari 18 on iPhone 16, Chrome 126 on Windows. -->",
-    "",
-    "**Route size (stops count only — no photos, please)**",
-    "",
-    "**Screenshot / recording**",
-    "<!-- Optional, but very helpful. -->",
-    ""
-  ].join("\n"),"text/markdown");
-  downloadText("feature_request.md",[
-    "---",
-    "name: Feature request",
-    "about: Suggest an idea for Wanderloop",
-    'title: "[Feature] "',
-    "labels: enhancement",
-    "assignees: ''",
-    "---",
-    "",
-    "**What would you like Wanderloop to do?**",
-    "",
-    "**Why — what trip or video does it help with?**",
-    "",
-    "**Anything similar you've seen elsewhere?**",
-    "<!-- Links welcome; please don't paste other sites' code or assets. -->",
-    "",
-    "**Willing to help test it?**",
-    "<!-- Yes / no — either is fine. -->",
-    ""
-  ].join("\n"),"text/markdown");
-  toast("CONTRIBUTING + issue templates downloaded — templates go in .github/ISSUE_TEMPLATE/ 💬");
-});
-document.getElementById("downloadChangelogBtn").addEventListener("click",function(){
-  downloadText("CHANGELOG.md",[
-    "# Changelog",
-    "",
-    "All notable changes to Wanderloop are documented here.",
-    "The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),",
-    "and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).",
-    "",
-    "## [Unreleased]",
-    "",
-    "## [1.0.0] - 2026-12-19",
-    "",
-    "First public release as **Wanderloop** — "+SITE_URL,
-    "",
-    "### Added",
-    "",
-    "- Turn a year of stops into a vertical map film: flat + 3D-globe maps,",
-    "  clean single route arc, polaroid photo pop-ups, gliding camera.",
-    "- 190+ searchable places, paste-a-route, flight-confirmation / .ics",
-    "  import, and route-from-photos (on-device EXIF GPS + smart pick).",
-    "- Export MP4/WebM or GIF at 540p-4K, 9:16 / 1:1 / 16:9, separate",
-    "  preview + download speeds, fit-to-length, export queue, poster frame.",
-    "- Themes (incl. colour-blind-safe), templates, custom colours/fonts,",
-    "  music + beat sync, sound effects, captions, share links, QR + embed.",
-    "- Privacy by design: photos, music and EXIF never leave the device;",
-    "  anonymous event counts only (no cookies or identifiers).",
-    "- Legal + launch pack: © footer, Terms / Privacy / Credits / DMCA,",
-    "  LICENSE (all rights reserved), branded 404, sitemap + robots,",
-    "  CONTRIBUTING + issue templates, anonymous client-error reporting.",
-    "",
-    "[Unreleased]: "+githubRepoUrl()+"/compare/v1.0.0...HEAD",
-    "[1.0.0]: "+githubRepoUrl()+"/releases/tag/v1.0.0",
-    ""
-  ].join("\n"),"text/markdown");
-  toast("CHANGELOG.md downloaded — tag v1.0.0 on GitHub with these notes 🏷️");
-});
 document.getElementById("deleteLocalBtn").addEventListener("click",function(){
   var removed=0;
   try{
@@ -5746,381 +4725,10 @@ document.getElementById("deleteLocalBtn").addEventListener("click",function(){
   cloudQueue=[]; cloudLastSync=0;
   syncCloudUi(); updateSyncStatus();
   if(typeof syncWaitlistUi==="function") syncWaitlistUi();
-  toast("Deleted "+removed+" local item(s) — autosave, library, keys and settings cleared 🗑");
+  toast("Deleted — autosave, saved trips and settings cleared from this browser 🗑");
 });
 
 
-/* ============================== SCALE & SYSTEMS ==============================
-   1) Cloudflare Pages deploy pack (cache + security headers, wrangler, guide)
-   2) accounts resilience lives in the cloud section above (retry/queue/status)
-   3) observability lives in the stats dashboard above (funnel/errors/trends)
-   4) CI/CD pack: GitHub Actions deploy + Lighthouse budget + headless tests
-   5) performance numbers measured live on this device
-   The downloadable files are generated here so they always match the page. */
-function buildHeadersFile(){
-  return [
-    "# Wanderloop — Cloudflare Pages headers (place next to index.html).",
-    "# Strategy: HTML always revalidates (deploys land instantly, no stale app),",
-    "# versioned assets cache immutably at the edge, everything else is locked down.",
-    "/*",
-    "  Strict-Transport-Security: max-age=31536000; includeSubDomains",
-    "  X-Content-Type-Options: nosniff",
-    "  Referrer-Policy: no-referrer",
-    "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()",
-    "  Cross-Origin-Opener-Policy: same-origin",
-    "  X-Frame-Options: SAMEORIGIN",
-    "  # Embed widget on other sites? Replace the line above with:",
-    "  # Content-Security-Policy: frame-ancestors 'self' https://your-blog.example",
-    "  Cache-Control: public, max-age=0, must-revalidate",
-    "",
-    "/index.html",
-    "  Cache-Control: public, max-age=0, must-revalidate",
-    "",
-    "/404.html",
-    "  Cache-Control: public, max-age=0, must-revalidate",
-    "",
-    "# Icons / OG image: cache for a year at the edge + browser. If you ever",
-    "# replace one, rename the file (icon-192-v2.png) so the URL changes —",
-    "# that is what makes 'immutable' safe.",
-    "/assets/*",
-    "  Cache-Control: public, max-age=31536000, immutable",
-    "",
-    "/manifest.json",
-    "  Cache-Control: public, max-age=86400",
-    "",
-    "# Service worker must never be cached, or offline updates stall.",
-    "/sw.js",
-    "  Cache-Control: no-cache",
-    ""
-  ].join("\n");
-}
-function buildWranglerToml(){
-  return [
-    "# Wanderloop — Cloudflare Pages config (repo root).",
-    "# No build step: the repo root IS the site (index.html + assets/).",
-    'name = "wanderloop"',
-    'pages_build_output_dir = "."',
-    'compatibility_date = "2026-12-20"',
-    "",
-    "# Manual deploy from your machine (after `npx wrangler login`):",
-    "#   npx wrangler pages deploy . --project-name=wanderloop",
-    "# CI deploys automatically — see .github/workflows/deploy.yml.",
-    ""
-  ].join("\n");
-}
-function buildDeployGuide(){
-  return [
-    "# Wanderloop — Cloudflare Pages deploy guide",
-    "",
-    "Why: GitHub Pages works, but Cloudflare Pages adds a global edge CDN,",
-    "real cache/security headers (_headers), instant rollbacks, preview",
-    "deployments per branch, and a custom domain with free TLS. The page is",
-    "static and rendering is client-side, so traffic scales at ~$0 marginal",
-    "cost — the CDN absorbs page views, visitors' devices absorb exports.",
-    "",
-    "## One-time setup (~10 min)",
-    "1. Put `_headers` and `wrangler.toml` in the repo root (downloaded with",
-    "   this guide from Scale & systems in the app).",
-    "2. Cloudflare dashboard -> Workers & Pages -> Create -> Pages ->",
-    "   Connect to Git -> pick the wanderloop repo.",
-    "   Build command: (leave empty)   Build output directory: /",
-    "3. Deploy, open the *.pages.dev URL, and check the site + an export.",
-    "4. Custom domain (optional): Pages project -> Custom domains -> add",
-    "   yours; Cloudflare provisions TLS automatically.",
-    "5. Point the app at the new home: update SITE_URL at the top of the",
-    "   main script in index.html, and ALLOWED_ORIGIN on the accounts",
-    "   worker, to the new origin. Metrics worker needs no change.",
-    "6. Choose ONE deploy path: Pages Git integration (step 2) OR the",
-    "   GitHub Actions deploy job (deploy.yml). Both = double deploys.",
-    "",
-    "## Verify headers + cache",
-    "    curl -I https://YOUR-DOMAIN/               # HTML: must-revalidate + HSTS",
-    "    curl -I https://YOUR-DOMAIN/assets/icon-512.png",
-    "    # assets: Cache-Control: public, max-age=31536000, immutable",
-    "    # look for cf-cache-status: HIT on the second request",
-    "",
-    "## Rollback",
-    "Pages -> Deployments -> pick the last good one -> Rollback. Seconds,",
-    "no rebuild. (With the Actions path, revert the commit instead.)",
-    "",
-    "## Scaling bottlenecks, in the order they would bite",
-    "1. Metrics worker KV writes (~1 write/sec/key, eventually consistent).",
-    "   Fix when counts matter at volume: sample events, batch per minute,",
-    "   or move counters to a Durable Object / Analytics Engine.",
-    "2. Accounts D1 write throughput + gallery moderation queue. Fix: edge-",
-    "   cache the approved gallery GET, keep submissions pending-approval,",
-    "   per-IP + per-user rate limits are already in the worker.",
-    "3. Abuse: CAPTCHA (Turnstile) on register/gallery writes if spam shows.",
-    "4. Video export: stays client-side forever — that is the load-shedding",
-    "   strategy. Never move rendering to a server you pay for.",
-    "",
-    "## Observability",
-    "Stats dashboard in the app: funnel conversion, client_error rate per",
-    "1,000 views, 7-day trends. Alert rule of thumb: error rate > 2% or",
-    "route->export conversion halves week over week = look at last deploy.",
-    ""
-  ].join("\n");
-}
-function buildCiWorkflow(){
-  return [
-    "# .github/workflows/deploy.yml — Wanderloop CI/CD",
-    "# test -> lighthouse budget -> deploy to Cloudflare Pages (main only).",
-    "# Repo secrets needed for deploy: CLOUDFLARE_API_TOKEN (Pages: Edit),",
-    "# CLOUDFLARE_ACCOUNT_ID. Pick this OR Pages' Git integration, not both.",
-    "name: CI/CD",
-    '"on":',
-    "  push:",
-    "    branches: [main]",
-    "  pull_request:",
-    "permissions:",
-    "  contents: read",
-    "concurrency:",
-    "  group: cicd-${{ github.ref }}",
-    "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
-    "jobs:",
-    "  test:",
-    "    runs-on: ubuntu-latest",
-    "    steps:",
-    "      - uses: actions/checkout@v4",
-    "      - uses: actions/setup-node@v4",
-    "        with: { node-version: 20 }",
-    "      - name: Extract inline script and syntax-check it",
-    "        run: |",
-    "          python3 - <<'PY'",
-    "          import re",
-    "          html = open('index.html').read()",
-    "          scripts = re.findall(r'<script>(.*?)</' + 'script>', html, re.S)",
-    "          open('app.js','w').write('\\n'.join(scripts))",
-    "          for marker in ['parseExif','encodeShareData','runSelfTests','cloudRetryDelay','funnelRate']:",
-    "              assert marker in html, marker",
-    "          print('markers ok,', len(scripts), 'script block(s)')",
-    "          PY",
-    "          node --check app.js",
-    "      - name: Headless self-tests (share/import/EXIF/geo/retry/funnel)",
-    "        run: |",
-    "          npm init -y >/dev/null 2>&1 || true",
-    "          npm i -D @playwright/test",
-    "          npx playwright install --with-deps chromium",
-    "          node tests/selftest.mjs",
-    "  lighthouse:",
-    "    runs-on: ubuntu-latest",
-    "    needs: test",
-    "    steps:",
-    "      - uses: actions/checkout@v4",
-    "      - name: Lighthouse CI (budget in lighthouserc.json)",
-    "        uses: treosh/lighthouse-ci-action@v12",
-    "        with:",
-    "          configPath: ./lighthouserc.json",
-    "          uploadArtifacts: true",
-    "  deploy:",
-    "    runs-on: ubuntu-latest",
-    "    needs: [test, lighthouse]",
-    "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'",
-    "    environment: production",
-    "    steps:",
-    "      - uses: actions/checkout@v4",
-    "      - name: Deploy to Cloudflare Pages",
-    "        uses: cloudflare/wrangler-action@v3",
-    "        with:",
-    "          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}",
-    "          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}",
-    "          command: pages deploy . --project-name=wanderloop --branch=main",
-    ""
-  ].join("\n");
-}
-function buildLighthouseConfig(){
-  return JSON.stringify({
-    ci: {
-      collect: {
-        staticDistDir: ".",
-        url: ["http://localhost/index.html"],
-        numberOfRuns: 3,
-        settings: { preset: "desktop" }
-      },
-      assert: {
-        assertions: {
-          "categories:performance": ["error", { minScore: 0.8 }],
-          "categories:accessibility": ["error", { minScore: 0.9 }],
-          "categories:best-practices": ["error", { minScore: 0.9 }],
-          "categories:seo": ["error", { minScore: 0.9 }],
-          "cumulative-layout-shift": ["error", { maxNumericValue: 0.1 }],
-          "largest-contentful-paint": ["warn", { maxNumericValue: 3000 }],
-          "total-byte-weight": ["warn", { maxNumericValue: 716800 }]
-        }
-      },
-      upload: { target: "temporary-public-storage" }
-    }
-  }, null, 2) + "\n";
-}
-function buildSelftestScript(){
-  return [
-    "// tests/selftest.mjs — headless run of the in-page self-test suite.",
-    "// External requests are blocked so CI never pollutes the metrics counter.",
-    "import { chromium } from '@playwright/test';",
-    "import { pathToFileURL } from 'node:url';",
-    "",
-    "const browser = await chromium.launch();",
-    "const page = await browser.newPage();",
-    "await page.route('**/*', route =>",
-    "  route.request().url().startsWith('file://') ? route.continue() : route.abort());",
-    "await page.goto(pathToFileURL('index.html').href);",
-    "const results = await page.evaluate(() => window.Wanderloop.runSelfTests());",
-    "await browser.close();",
-    "for (const r of results) console.log((r.pass ? 'PASS' : 'FAIL') + ' ' + r.name);",
-    "const failed = results.filter(r => !r.pass);",
-    "console.log(results.length - failed.length + '/' + results.length + ' passing');",
-    "process.exit(failed.length ? 1 : 0);",
-    ""
-  ].join("\n");
-}
-document.getElementById("downloadDeployPackBtn").addEventListener("click",function(){
-  downloadText("_headers",buildHeadersFile(),"text/plain");
-  downloadText("wrangler.toml",buildWranglerToml(),"text/plain");
-  downloadText("DEPLOY.md",buildDeployGuide(),"text/markdown");
-  toast("Deploy pack downloaded — _headers + wrangler.toml + DEPLOY.md (allow multiple downloads)");
-});
-document.getElementById("downloadWranglerBtn").addEventListener("click",function(){
-  downloadText("wrangler.toml",buildWranglerToml(),"text/plain");
-  toast("wrangler.toml downloaded — repo root, next to index.html");
-});
-document.getElementById("downloadCiPackBtn").addEventListener("click",function(){
-  downloadText("deploy.yml",buildCiWorkflow(),"text/yaml");
-  downloadText("lighthouserc.json",buildLighthouseConfig(),"application/json");
-  downloadText("selftest.mjs",buildSelftestScript(),"text/javascript");
-  toast("CI pack downloaded — deploy.yml → .github/workflows/, selftest.mjs → tests/, lighthouserc.json → repo root");
-});
-document.getElementById("jumpCloudBtn").addEventListener("click",function(){
-  document.getElementById("cloudPanel").scrollIntoView({ behavior:"smooth",block:"start" });
-});
-document.getElementById("openStatsBtn2").addEventListener("click",function(){
-  document.getElementById("openStatsBtn").click();
-});
-
-/* ---- 5) performance numbers, measured on this device ---- */
-var perfState={ lcp:null,cls:0,inp:null,longTasks:0,longTaskMs:0 };
-try{
-  if(typeof PerformanceObserver!=="undefined"){
-    new PerformanceObserver(function(list){
-      list.getEntries().forEach(function(e){ perfState.lcp=e.startTime; });
-    }).observe({ type:"largest-contentful-paint",buffered:true });
-    new PerformanceObserver(function(list){
-      list.getEntries().forEach(function(e){
-        if(!e.hadRecentInput) perfState.cls+=e.value;
-      });
-    }).observe({ type:"layout-shift",buffered:true });
-    new PerformanceObserver(function(list){
-      list.getEntries().forEach(function(e){
-        perfState.longTasks++; perfState.longTaskMs+=e.duration;
-      });
-    }).observe({ type:"longtask",buffered:true });
-    new PerformanceObserver(function(list){
-      list.getEntries().forEach(function(e){
-        if(e.interactionId&&(!perfState.inp||e.duration>perfState.inp))
-          perfState.inp=e.duration;
-      });
-    }).observe({ type:"event",buffered:true,durationThreshold:40 });
-  }
-}catch(e){ /* older Safari: tiles fall back to navigation timing + — */ }
-function perfVerdict(value,budget){
-  if(value===null||value===undefined||isNaN(value)) return "na";
-  if(value<=budget) return "pass";
-  if(value<=budget*1.6) return "watch";
-  return "bad";
-}
-function measureRenderMs(){
-  if(typeof render!=="function"||(typeof state!=="undefined"&&state.recording)) return null;
-  var times=[];
-  try{
-    for(var i=0;i<7;i++){
-      var t0=performance.now(); render(); times.push(performance.now()-t0);
-    }
-  }catch(e){ return null; } /* pre-init or mid-export: report —, never break the page */
-  times.sort(function(a,b){ return a-b; });
-  return Math.round(times[3]*10)/10; /* median of 7 */
-}
-function perfSnapshot(){
-  var nav=(performance.getEntriesByType&&performance.getEntriesByType("navigation")[0])||null;
-  var paint={};
-  if(performance.getEntriesByType)
-    performance.getEntriesByType("paint").forEach(function(e){ paint[e.name]=e.startTime; });
-  var resources=performance.getEntriesByType?performance.getEntriesByType("resource"):[];
-  var transfer=nav?(nav.transferSize||0):0, reported=!!(nav&&nav.transferSize);
-  resources.forEach(function(r){
-    if(r.transferSize){ transfer+=r.transferSize; reported=true; }
-  });
-  var conn=navigator.connection||{};
-  return {
-    ttfb:nav?Math.round(nav.responseStart):null,
-    fcp:paint["first-contentful-paint"]?Math.round(paint["first-contentful-paint"]):null,
-    lcp:perfState.lcp?Math.round(perfState.lcp):null,
-    cls:Math.round(perfState.cls*1000)/1000,
-    inp:perfState.inp?Math.round(perfState.inp):null,
-    domReady:nav?Math.round(nav.domContentLoadedEventEnd):null,
-    load:nav&&nav.loadEventEnd?Math.round(nav.loadEventEnd):null,
-    transferKB:reported?Math.round(transfer/1024):null,
-    docKB:nav&&nav.encodedBodySize?Math.round(nav.encodedBodySize/1024):null,
-    resources:resources.length,
-    renderMs:measureRenderMs(),
-    longTasks:perfState.longTasks,
-    longTaskMs:Math.round(perfState.longTaskMs),
-    heapMB:(performance.memory&&performance.memory.usedJSHeapSize)
-      ?Math.round(performance.memory.usedJSHeapSize/1048576*10)/10:null,
-    connection:conn.effectiveType||null,
-    viewport:window.innerWidth+"×"+window.innerHeight
-  };
-}
-function perfTile(value,label,note,verdict){
-  return '<div class="perf-tile"><b>'+esc(value)+'</b><span>'+esc(label)+'</span>'
-    +'<small>'+(verdict?'<span class="verdict '+verdict+'">'
-      +({pass:"within budget",watch:"watch",bad:"over budget",na:"not reported"})[verdict]
-      +'</span> ':"")+esc(note)+'</small></div>';
-}
-function msOrDash(v){ return v===null||v===undefined?"—":v.toLocaleString()+" ms"; }
-function renderPerfPanel(){
-  var grid=document.getElementById("perfGrid");
-  if(!grid) return;
-  var p=perfSnapshot();
-  grid.innerHTML=
-    perfTile(msOrDash(p.ttfb),"Time to first byte","budget ≤ 800 ms",perfVerdict(p.ttfb,800))
-    +perfTile(msOrDash(p.fcp),"First contentful paint","budget ≤ 1,800 ms",perfVerdict(p.fcp,1800))
-    +perfTile(msOrDash(p.lcp),"Largest contentful paint","budget ≤ 2,500 ms",perfVerdict(p.lcp,2500))
-    +perfTile(String(p.cls),"Layout shift (CLS)","budget ≤ 0.1",perfVerdict(p.cls,0.1))
-    +perfTile(msOrDash(p.inp),"Slowest interaction","INP-style, budget ≤ 200 ms",perfVerdict(p.inp,200))
-    +perfTile(p.renderMs===null?"—":p.renderMs+" ms","Canvas frame render","median of 7, budget ≤ 16.7 ms (60fps)",perfVerdict(p.renderMs,16.7))
-    +perfTile(p.transferKB===null?"—":p.transferKB.toLocaleString()+" KB","Transferred","document + "+p.resources+" resource(s), as reported",perfVerdict(p.transferKB,700))
-    +perfTile(p.docKB===null?"—":p.docKB.toLocaleString()+" KB","Page size (compressed)","single HTML file, zero JS dependencies",null)
-    +perfTile(msOrDash(p.domReady),"DOM ready","load "+msOrDash(p.load),null)
-    +perfTile(String(p.longTasks),"Long tasks","main thread blocked "+p.longTaskMs.toLocaleString()+" ms total",null)
-    +perfTile(p.heapMB===null?"—":p.heapMB+" MB","JS heap","Chrome only",null)
-    +perfTile(p.viewport,"Viewport",(p.connection?"connection "+p.connection:"connection not reported"),null);
-  var note=document.getElementById("perfNote");
-  if(note) note.textContent="Measured "+new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit",second:"2-digit"})
-    +" on this device — repeat visits and the edge cache make TTFB/transfer smaller; a cold mobile network makes them bigger. Lab scores belong in the Lighthouse budget (4), these are field numbers.";
-  return p;
-}
-document.getElementById("perfRefreshBtn").addEventListener("click",function(){
-  renderPerfPanel(); toast("Performance re-measured on this device");
-});
-document.getElementById("perfCopyBtn").addEventListener("click",function(){
-  var p=renderPerfPanel();
-  var text=["Wanderloop performance — "+new Date().toISOString().slice(0,10)
-      +" ("+p.viewport+(p.connection?", "+p.connection:"")+")",
-    "- TTFB: "+msOrDash(p.ttfb)+" · FCP: "+msOrDash(p.fcp)+" · LCP: "+msOrDash(p.lcp),
-    "- CLS: "+p.cls+" · slowest interaction: "+msOrDash(p.inp),
-    "- Canvas frame render (median of 7): "+(p.renderMs===null?"—":p.renderMs+" ms")+" (60fps budget 16.7 ms)",
-    "- Transferred: "+(p.transferKB===null?"not reported":p.transferKB+" KB")
-      +" · page "+(p.docKB===null?"—":p.docKB+" KB compressed")
-      +" · "+p.resources+" resources · zero external JS",
-    "- Long tasks: "+p.longTasks+" ("+p.longTaskMs+" ms) · JS heap: "
-      +(p.heapMB===null?"not reported":p.heapMB+" MB")
-  ].join("\n");
-  if(navigator.clipboard&&navigator.clipboard.writeText)
-    navigator.clipboard.writeText(text).then(function(){ toast("Performance report copied"); });
-  else toast("Clipboard unavailable in this browser");
-});
-renderPerfPanel();
-window.addEventListener("load",function(){ setTimeout(renderPerfPanel,600); });
-setTimeout(renderPerfPanel,3000); /* catch late LCP */
 updateSyncStatus();
 
 
