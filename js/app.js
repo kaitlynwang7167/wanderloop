@@ -1832,10 +1832,32 @@ function drawChrome(seg,p){
 function drawTitleCard(seg,p){
   var st=stats(), isIntro=seg.type==="intro";
   var fade = p<0.18 ? easeInOut(p/0.18) : p>0.82 ? easeInOut((1-p)/0.18) : 1;
-  ctx.fillStyle=hexA(BLUE,0.55*fade); ctx.fillRect(0,0,W,H);
+  var cy=H*0.40;
+  /* Soft localized backdrop behind the title + stats only — NOT a
+     full-screen wash. The old whole-canvas translucent fill faded
+     every pixel of the pale land at the top of the map in/out over
+     ~13 frames, and H.264 banded/blocked that flat region into
+     visible stripes at the top of the frame. This feathered ellipse
+     (centred just below cy, so it covers the eyebrow through the
+     stats row) never reaches the top of the map, and its edge fades
+     to zero, so there is no hard boundary for the encoder to chase.
+     The text and white cards below keep their own fade. */
+  if(fade>0.01){
+    var rx=W*0.64, ry=Math.max(170,Math.min(240,H*0.30));
+    ctx.save();
+    ctx.translate(W/2,cy+24);
+    ctx.scale(1,ry/rx);
+    var glow=ctx.createRadialGradient(0,0,0,0,0,rx);
+    glow.addColorStop(0,hexA(BLUE,0.42*fade));
+    glow.addColorStop(0.55,hexA(BLUE,0.34*fade));
+    glow.addColorStop(0.82,hexA(BLUE,0.14*fade));
+    glow.addColorStop(1,hexA(BLUE,0));
+    ctx.fillStyle=glow;
+    ctx.beginPath(); ctx.arc(0,0,rx,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
   ctx.save(); ctx.globalAlpha=clamp(fade,0,1);
   ctx.textAlign="center";
-  var cy=H*0.40;
   ctx.font="800 17px Montserrat, sans-serif";
   var eyebrow=isIntro?"✈  LET'S TRAVEL  ✈":"✈  THAT'S A WRAP  ✈";
   var ew=ctx.measureText(eyebrow).width;
@@ -2027,13 +2049,14 @@ function exportFilename(ext,speed){
   return "wanderloop-"+(handle?handle+"-":"")+(state.year||"2026")+(speed?"-"+speed+"x":"")+"."+ext;
 }
 function exportBitrate(scale){
-  /* 6 Mbps at the default 1080x1920 (was 9 — a 37s export was ~40 MB,
-     heavy to upload from a phone). Flat map graphics and one photo
-     card stay crisp at 5-6 Mbps and TikTok/Reels re-encode on upload
-     anyway; 37s now lands around ~28 MB. Frame rate is untouched:
+  /* 9 Mbps at the default 1080x1920, 24 Mbps at 4K. The lower rates
+     (6 / 12 Mbps) banded and blocked in the flat pale land and ocean
+     gradient — most visibly at the top of the map during the intro
+     fade — so quality wins over file size here: a 37s export lands
+     around ~40 MB in HD and ~106 MB in 4K. Frame rate is untouched:
      still exact 60 fps timestamps in the frame export, 60 fps capture
      realtime. Audio is 128 kbps (see the recorder options). */
-  return scale>=4?12000000:scale>=2?6000000:scale>1?4500000:2800000;
+  return scale>=4?24000000:scale>=2?9000000:scale>1?4500000:2800000;
 }
 function updateExportEstimate(){
   var sel=document.getElementById("exportSpeedSelect");
@@ -2057,10 +2080,10 @@ function updateExportEstimate(){
     } else { sfxNote.textContent=""; sfxNote.classList.remove("on"); }
   }
   /* 4K (2160 × 3840 at 9:16) is opt-in — 1080 × 1920 stays the
-     default — so warn before exporting, not after: roughly double
-     the HD file size at the 12 Mbps 4K bitrate, and a much longer
-     render (4x the pixels per frame). GIFs cap at 480px, so the
-     warning only applies to video. */
+     default — so warn before exporting, not after: about 2.7x the
+     HD file size at the 24 Mbps 4K bitrate (HD is 9 Mbps), and a
+     much longer render (4x the pixels per frame). GIFs cap at
+     480px, so the warning only applies to video. */
   var note4k=document.getElementById("export4kNote");
   if(note4k){
     var scale4k=chosenScale();
@@ -2071,7 +2094,7 @@ function updateExportEstimate(){
             *(timeline.total/state.exportSpeed)/8/1048576))+" MB file"
         : "a much larger file";
       note4k.textContent="⚠ 4K ("+w4k+" × "+h4k+") means "+mb4k
-        +" — about double the HD size — and a noticeably longer render:"
+        +" — about 2.7× the HD size — and a noticeably longer render:"
         +" minutes on a phone, and older devices may stutter or run out of memory."
         +" Keep this tab in front while it renders. TikTok/Reels recompress uploads,"
         +" so 1080 × 1920 HD usually looks the same there.";
