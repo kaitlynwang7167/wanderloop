@@ -932,11 +932,12 @@ function buildTimeline(){
      stop (only the heading turns, under the polaroid). Slopes are
      clamped so a short hop between long legs putters at near-constant
      speed while the long legs ease right down to meet it. The first
-     departure and final arrival keep a low slope: gentle launch and
-     landing against the intro/outro. */
+     departure keeps a moderate slope so the intro zoom's motion
+     carries into leg 1 without a dead-stop; the final arrival keeps
+     a low slope for a gentle landing into the outro. */
   legs.forEach(function(leg,i){
     var u=leg.deg/leg.dur;
-    if(i===0) leg.s0=0.06;
+    if(i===0) leg.s0=0.28; /* carries intro zoom motion into leg 1, no dead-stop */
     else leg.s0=clamp(0.45*Math.sqrt((legs[i-1].deg/legs[i-1].dur)/u),0.16,0.7);
     if(i===legs.length-1) leg.s1=0.06;
     else leg.s1=clamp(0.45*Math.sqrt((legs[i+1].deg/legs[i+1].dur)/u),0.16,0.7);
@@ -1117,7 +1118,10 @@ function cameraAt(seg, p){
   if(!stops.length) return {lat:22,lng:8,zoom:1.05,tilt:0.86};
   if(seg.type==="intro"){
     var f=stops[0], z=stopZoom(0);
-    return {lat:f.lat, lng:f.lng, zoom:lerpZoom(Math.min(z*0.45,3.2),z,easeInOut(p)), tilt:lerp(0.95,0.84,easeInOut(p))};
+    /* Cap the intro zoom ratio at ~2.2x however tight the first stop
+       is (a fixed start zoom made it ~5x, a lurch), still landing
+       exactly on stopZoom(0) so leg 1 continues seamlessly. */
+    return {lat:f.lat, lng:f.lng, zoom:lerpZoom(z/2.2,z,easeInOut(p)), tilt:lerp(0.95,0.84,easeInOut(p))};
   }
   if(seg.type==="outro"){
     var l=stops[stops.length-1], z2=stopZoom(stops.length-1)*1.03;
@@ -1358,12 +1362,12 @@ function drawRoute(seg,p,cam,occluders){
      they skipped, so nothing bleeds through the picture. */
   function underCard(x,y,pad){
     for(var oi=0;oi<occluders.length;oi++)
-      if(occluders[oi].alpha<0.985&&pointInPolaroid(x,y,occluders[oi],pad)) return true;
+      if(occluders[oi].alpha>0.35&&occluders[oi].alpha<0.985&&pointInPolaroid(x,y,occluders[oi],pad)) return true;
     return false;
   }
   function rectUnderCard(x,y,w,h){
     for(var oi=0;oi<occluders.length;oi++)
-      if(occluders[oi].alpha<0.985&&rectUnderPolaroid(x,y,w,h,occluders[oi])) return true;
+      if(occluders[oi].alpha>0.35&&occluders[oi].alpha<0.985&&rectUnderPolaroid(x,y,w,h,occluders[oi])) return true;
     return false;
   }
   var stops=state.stops;
@@ -1567,7 +1571,7 @@ function polaroidState(stop,index,t){
   if(t<inStart||t>=outEnd) return null;
   if(t<outStart){
     var x=clamp((t-inStart)/popIn,0,1), f=springSettle(x);
-    return { scale:0.6+0.4*f, alpha:easeInOut(clamp(x/0.42,0,1)),
+    return { scale:0.45+0.55*f, alpha:easeInOut(clamp(x/0.25,0,1)),
              rot:lerp(-sign*0.03,finalRot,f), finalRot:finalRot };
   }
   var y=clamp((t-outStart)/popOut,0,1);
@@ -1576,7 +1580,7 @@ function polaroidState(stop,index,t){
      routes pop-out can begin a hair before it fully settles) all the
      way down into the pin, fading only at the very end. */
   var fOut=springSettle(clamp((outStart-inStart)/popIn,0,1));
-  return { scale:lerp(0.6+0.4*fOut,0.22,e),
+  return { scale:lerp(0.45+0.55*fOut,0.22,e),
            alpha:0.5+0.5*Math.cos(Math.PI*clamp((y-0.45)/0.55,0,1)),
            rot:lerp(lerp(-sign*0.03,finalRot,fOut),finalRot+sign*0.02,e),
            finalRot:finalRot };
@@ -1811,8 +1815,14 @@ function drawChrome(seg,p){
     ctx.fillText(bitsText,cardX+20,cardY+70);
     ctx.restore();
   }
-  if(prevInfo&&blend<1) cardText(prevInfo,1-blend);
-  cardText(info,blend);
+  /* Sequential, never overlapping: the previous route text fully
+     fades out over the first half of the blend, then the new text
+     fades in over the second half — drawing both at once garbled
+     them into each other at the same position. */
+  if(prevInfo&&blend<1){
+    cardText(prevInfo,easeInOut(clamp(1-blend*2,0,1)));
+    cardText(info,easeInOut(clamp(blend*2-1,0,1)));
+  } else cardText(info,1);
   /* progress */
   ctx.fillStyle=TRACK_COL; roundRect(cardX+20,cardY+88,cardW-40,8,4); ctx.fill();
   var prog=clamp(state.time/timeline.total,0,1);
